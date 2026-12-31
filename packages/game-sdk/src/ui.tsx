@@ -4,18 +4,20 @@ import type { GameClientProps } from './client.ts';
 /** Parts that most screens need. */
 
 interface TimeLeftProps {
+  /** What ends then. */
+  label?: string;
   endsAt: number;
   now: GameClientProps<unknown, unknown>['now'];
 }
 
 /** Counts down to a deadline. */
-export function TimeLeft({ endsAt, now }: TimeLeftProps) {
+export function TimeLeft({ label = 'Time left', endsAt, now }: TimeLeftProps) {
   const [, update] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
     const timer = setInterval(update, 500);
     return () => clearInterval(timer);
   }, []);
-  return <p role="timer">Time left: {timeText(endsAt - now())}</p>;
+  return <p role="timer">{label}: {timeText(endsAt - now())}</p>;
 }
 
 /** For example "1:05". */
