@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@hub/game-sdk": "workspace:*",
+    "@hub/match3-battle": "workspace:*",
     "@hub/poker": "workspace:*",
     "@hub/sea-battle": "workspace:*",
     "@hub/word-spies": "workspace:*",

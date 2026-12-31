@@ -1,0 +1,262 @@
+import type { Locator, Page } from '@playwright/test';
+import { controlNetwork } from '../network';
+import { expect, test } from '../players';
+
+const SIZE = 8;
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const grid = (page: Page) => page.getByRole('grid', { name: 'Your gems' });
+const cells = (page: Page) => grid(page).getByRole('gridcell');
+
+/** The first player makes a room and starts a match, the second one joins, the others watch. */
+async function start(pages: Page[]) {
+  const [host, ...guests] = pages;
+  await host!.goto('./');
+  await button(host!, 'Create a room').click();
+  await host!.getByRole('combobox', { name: 'Game', exact: true }).selectOption('Match-3 Battle');
+  for (const [i, guest] of guests.entries()) {
+    await guest.goto(host!.url());
+    if (i > 0) await guest.getByLabel('Only watch').check();
+  }
+  const players = host!.getByRole('list', { name: 'Players' }).getByRole('listitem');
+  await expect(players).toHaveCount(pages.length);
+  await expect(players.filter({ hasText: 'watching' })).toHaveCount(pages.length - 2);
+  await button(host!, 'Start').click();
+  for (const page of pages.slice(0, 2)) {
+    await expect(cells(page)).toHaveCount(SIZE * SIZE);
+    await expect(grid(page)).toHaveAttribute('aria-disabled', 'false');
+    await expect(grid(page)).toHaveAttribute('aria-busy', 'false');
+  }
+}
+
+/** Such as "star" or "star, frozen", for every cell. */
+async function gemsOf(page: Page): Promise<string[]> {
+  const labels = await cells(page).evaluateAll((all) =>
+    all.map((cell) => cell.getAttribute('aria-label')!),
+  );
+  return labels.map((label) => label.replace(/, row .*/, ''));
+}
+
+interface Swap {
+  from: number;
+  to: number;
+  /** How many gems it clears at first. */
+  gems: number;
+  attack: boolean;
+}
+
+/** All swaps of cells next to each other without ice, also those that make no line. */
+function swapsOf(gems: string[]): Swap[] {
+  const kinds = gems.map((gem) => gem.replace(', frozen', ''));
+  const lineAt = (board: string[], cell: number) => {
+    const count = (step: number) => {
+      let found = 0;
+      for (let next = cell + step; board[next] === board[cell]; next += step) {
+        if (Math.abs(step) === 1 && Math.floor(next / SIZE) !== Math.floor(cell / SIZE)) break;
+        found++;
+      }
+      return found;
+    };
+    const lines = [count(-1) + count(1), count(-SIZE) + count(SIZE)].filter((line) => line >= 2);
+    return lines.length === 0 ? 0 : 1 + lines.reduce((sum, line) => sum + line, 0);
+  };
+  return gems.flatMap((_, from) =>
+    [from + 1, from + SIZE].flatMap((to) => {
+      if (to >= SIZE * SIZE || (to === from + 1 && to % SIZE === 0)) return [];
+      if (gems[from]!.includes('frozen') || gems[to]!.includes('frozen')) return [];
+      const board = kinds.with(from, kinds[to]!).with(to, kinds[from]!);
+      const lines = [lineAt(board, from), lineAt(board, to)];
+      const attack = [from, to].some(
+        (cell, i) => lines[i]! > 0 && !['heart', 'shield'].includes(board[cell]!),
+      );
+      return [{ from, to, gems: lines[0]! + lines[1]!, attack }];
+    }),
+  );
+}
+
+/** The swap that hurts the opponent most. */
+async function bestSwap(page: Page): Promise<Swap> {
+  const swaps = swapsOf(await gemsOf(page)).filter(({ gems }) => gems > 0);
+  const value = ({ gems, attack }: Swap) => gems + (attack ? 10 : 0);
+  return swaps.sort((a, b) => value(b) - value(a))[0]!;
+}
+
+const isOver = (page: Page) => page.getByRole('heading', { name: /won[.!]$/ }).isVisible();
+
+/** Chooses one gem and then the other. */
+async function swap(page: Page, { from, to }: Swap) {
+  await cells(page).nth(from).click();
+  await cells(page).nth(to).click();
+}
+
+/** Until the match is over. Gives the number of swaps. */
+async function playToTheEnd(page: Page): Promise<number> {
+  for (let count = 0; ; count++) {
+    // Also when the match is over: the last move is shown to its end.
+    await expect(grid(page)).toHaveAttribute('aria-busy', 'false', { timeout: 10_000 });
+    if (await isOver(page)) return count;
+    // No swap was refused.
+    await expect(page.getByRole('alert')).toHaveText('');
+    await swap(page, await bestSwap(page));
+  }
+}
+
+test('a full match to a win with 150 ms to the server and back', async ({ openPlayers }) => {
+  test.setTimeout(120_000);
+  const pages = await openPlayers(3);
+  const [winner, loser, watcher] = pages;
+  await controlNetwork(winner, 75);
+  await start(pages);
+  await expect(watcher.getByRole('img', { name: /^Gems/ })).toHaveCount(2);
+
+  // The swap is on the screen before the server can have answered.
+  const first = await bestSwap(winner);
+  const before = await gemsOf(winner);
+  await cells(winner).nth(first.from).click();
+  const early = await cells(winner).nth(first.to).evaluate((cell) => {
+    (cell as HTMLElement).click();
+    return new Promise<string | null>((resolve) =>
+      requestAnimationFrame(() => resolve(cell.getAttribute('aria-label'))),
+    );
+  });
+  expect(early).toContain(before[first.from]!);
+  await expect(winner.getByText('No swap yet.')).toHaveCount(1);
+  await expect(grid(winner)).toHaveAttribute('aria-busy', 'false');
+
+  // The end of the move is exactly what the server has.
+  const after = await gemsOf(winner);
+  expect(after).not.toEqual(before);
+  await winner.reload();
+  await expect(cells(winner)).toHaveCount(SIZE * SIZE);
+  expect(await gemsOf(winner)).toEqual(after);
+
+  // Both can play at the same time.
+  await swap(loser, await bestSwap(loser));
+  await expect(loser.getByText('No swap yet.')).toHaveCount(0);
+
+  // Its ice has to be there before the next swap is chosen.
+  await expect(winner.getByText('No swap yet.')).toHaveCount(0);
+
+  await playToTheEnd(winner);
+  await expect(winner.getByRole('heading', { name: 'You won!' })).toBeVisible();
+  for (const page of pages) await expect(page.getByText('had no health left.')).toBeVisible();
+  await expect(loser.getByRole('heading', { name: /won\.$/ })).toBeVisible();
+});
+
+test('a swap that is not possible goes back', async ({ openPlayers }) => {
+  const [player, other] = await openPlayers(2);
+  const network = await controlNetwork(player, 1000);
+  await start([player, other]);
+  const before = await gemsOf(player);
+  const useless = swapsOf(before).find(
+    ({ gems, from, to }) => gems === 0 && before[from] !== before[to],
+  );
+  await swap(player, useless!);
+  await expect(player.getByRole('alert')).toHaveText('That swap makes no line of three.');
+  await expect(grid(player)).toHaveAttribute('aria-busy', 'false');
+  expect(await gemsOf(player)).toEqual(before);
+
+  // The answer to this one never comes.
+  await swap(player, await bestSwap(player));
+  await expect.poll(() => gemsOf(player)).not.toEqual(before);
+  network.disconnect();
+  await expect(grid(player)).toHaveAttribute('aria-busy', 'false');
+  expect(await gemsOf(player)).toEqual(before);
+});
+
+test('with a mouse, only while its button is down', async ({ openPlayers }) => {
+  const pages = await openPlayers(2);
+  await start(pages);
+  const [player] = pages;
+  const { mouse } = player;
+  await grid(player).evaluate((all) => all.scrollIntoView({ block: 'center' }));
+  const box = (await grid(player).boundingBox())!;
+  const cell = box.width / SIZE;
+  // Out of the board at the top, where the button is released, and back.
+  await mouse.move(box.x + cell / 2, box.y + 5);
+  await mouse.down();
+  await mouse.move(box.x + cell / 2, box.y - 5);
+  await mouse.up();
+  await mouse.move(box.x + cell / 2, box.y + 2 * cell, { steps: 5 });
+  await expect(player.getByRole('alert')).toHaveText('');
+  await expect(player.getByText('No swap yet.')).toHaveCount(2);
+
+  const { from, to } = await bestSwap(player);
+  const middle = (index: number) =>
+    [
+      box.x + ((index % SIZE) + 0.5) * cell,
+      box.y + (Math.floor(index / SIZE) + 0.5) * cell,
+    ] as const;
+  await mouse.move(...middle(from));
+  await mouse.down();
+  await mouse.move(...middle(to), { steps: 5 });
+  await mouse.up();
+  await expect(player.getByText('No swap yet.')).toHaveCount(1);
+});
+
+test('by keyboard, and without movement', async ({ openPlayers }) => {
+  const pages = await openPlayers(2, { reducedMotion: 'reduce' });
+  await start(pages);
+  const [player] = pages;
+  const { from, to } = await bestSwap(player);
+  await cells(player).first().focus();
+  for (let i = 0; i < from % SIZE; i++) await player.keyboard.press('ArrowRight');
+  for (let i = 0; i < Math.floor(from / SIZE); i++) await player.keyboard.press('ArrowDown');
+  await expect(cells(player).nth(from)).toBeFocused();
+  await player.keyboard.press('Enter');
+  await expect(cells(player).nth(from)).toHaveAttribute('aria-selected', 'true');
+  await player.keyboard.press(to === from + 1 ? 'ArrowRight' : 'ArrowDown');
+  await player.keyboard.press('Enter');
+  await expect(player.getByText('No swap yet.')).toHaveCount(1);
+  await expect(cells(player).nth(to)).toBeFocused();
+  const moving = await player.locator('.match3-battle-gems > div').evaluateAll(
+    (gems) => gems.filter((gem) => getComputedStyle(gem).transitionDuration !== '0s').length,
+  );
+  expect(moving).toBe(0);
+});
+
+test('swipes on a small phone', async ({ openPlayers }) => {
+  const viewport = { width: 320, height: 568 };
+  const pages = await openPlayers(2, { viewport, hasTouch: true, isMobile: true });
+  await start(pages);
+  const [player] = pages;
+  const total = await player.locator('html').evaluate((html) => html.scrollWidth);
+  expect(total).toBeLessThanOrEqual(viewport.width);
+  // With both players in sight.
+  await player.locator('.match3-battle-players').evaluate((all) => all.scrollIntoView());
+  for (const part of [grid(player), player.getByRole('img', { name: /^Gems/ })]) {
+    await expect(part).toBeInViewport({ ratio: 1 });
+  }
+  const box = (await cells(player).first().boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(24);
+
+  const { from, to } = await bestSwap(player);
+  await swipe(cells(player).nth(from), cells(player).nth(to));
+  await expect(player.getByText('No swap yet.')).toHaveCount(1);
+  await expect(grid(player)).toHaveAttribute('aria-busy', 'false');
+  // The swipe did not also choose a gem.
+  await expect(grid(player).locator('[aria-selected=true]')).toHaveCount(0);
+
+  // All of the board also fits with the phone on its side.
+  await player.setViewportSize({ width: 667, height: 375 });
+  await grid(player).evaluate((all) => all.scrollIntoView({ block: 'center' }));
+  await expect(grid(player)).toBeInViewport({ ratio: 1 });
+});
+
+/** With real touches, which Playwright only has for taps. */
+async function swipe(from: Locator, to: Locator) {
+  const [start, end] = [(await from.boundingBox())!, (await to.boundingBox())!];
+  const session = await from.page().context().newCDPSession(from.page());
+  const at = (part: number) => [
+    {
+      x: start.x + start.width / 2 + (end.x - start.x) * part,
+      y: start.y + start.height / 2 + (end.y - start.y) * part,
+    },
+  ];
+  const event = 'Input.dispatchTouchEvent';
+  await session.send(event, { type: 'touchStart', touchPoints: at(0) });
+  for (const part of [0.3, 0.6, 0.9]) {
+    await session.send(event, { type: 'touchMove', touchPoints: at(part) });
+  }
+  await session.send(event, { type: 'touchEnd', touchPoints: [] });
+}
