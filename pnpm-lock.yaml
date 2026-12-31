@@ -93,6 +93,8 @@ importers:
         specifier: 1.63.0
         version: 1.63.0
 
+  games/poker: {}
+
   games/registry:
     dependencies:
       '@hub/game-sdk':
