@@ -39,8 +39,10 @@ export function MatchCard(props: Props) {
   const playing = match.status === 'playing';
   return (
     <section className="card match">
-      {/* The key makes the result a new title, which takes the focus. */}
-      <Title key={match.status}>{playing ? game.name : resultOf(match, seat?.id)}</Title>
+      {/* Read aloud when it becomes the result. The key lets it take the focus if nothing has it. */}
+      <div aria-live="polite">
+        <Title key={match.status}>{playing ? game.name : resultOf(match, seat?.id)}</Title>
+      </div>
       {playing && !seat && (
         <p>
           You are watching.{' '}
