@@ -1,7 +1,7 @@
 import type { SeatId } from '@hub/game-sdk';
 import { seededRng } from '@hub/game-sdk/rng';
 import { describe, expect, test } from 'vitest';
-import type { Action } from '../view';
+import type { Move } from '../view';
 import { act, leave, optionsOf, startHand, type Hand } from './hand';
 import { handValue } from './hand-value';
 
@@ -35,7 +35,7 @@ const check = { type: 'check' } as const;
 const call = { type: 'call' } as const;
 const raise = (to: number) => ({ type: 'raise', to }) as const;
 
-function play(hand: Hand, ...actions: Action[]): Hand {
+function play(hand: Hand, ...actions: Move[]): Hand {
   return actions.reduce((next, action) => {
     const result = act(next, action);
     if (typeof result === 'string') throw new Error(`${next.turn}: ${result}`);
@@ -358,7 +358,7 @@ test('in random hands, no chip is lost or made, and every chip goes to the right
     for (let steps = 0; !hand.result; steps++) {
       expect(steps).toBeLessThan(300);
       const { call: toCall, raise: range } = optionsOf(hand)!;
-      const actions: Action[] = [toCall ? call : check, toCall ? call : check, fold];
+      const actions: Move[] = [toCall ? call : check, toCall ? call : check, fold];
       if (range) {
         expect(range.min).toBeLessThanOrEqual(range.max);
         const to = range.min + chance.int(range.max - range.min + 1);

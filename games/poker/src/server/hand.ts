@@ -1,6 +1,6 @@
 import type { Rng, SeatId } from '@hub/game-sdk';
 import { CARD_COUNT } from '../cards.ts';
-import type { Action, Options, PlayerView, Pot, Street } from '../view.ts';
+import type { Blinds, Move, Options, PlayerView, Pot, Street } from '../view.ts';
 import { handValue } from './hand-value.ts';
 
 /** One hand of no-limit hold'em, from the blinds until the pots are paid. */
@@ -66,7 +66,7 @@ function pay(hand: Hand, { seat, stack, bet, total }: HandPlayer, chips: number)
 export function startHand(
   rng: Rng,
   seats: readonly { seat: SeatId; stack: number }[],
-  blinds: { small: SeatId | null; big: SeatId; amounts: { small: number; big: number } },
+  blinds: { small: SeatId | null; big: SeatId; amounts: Blinds },
 ): Hand {
   const deck = Array.from({ length: CARD_COUNT }, (_, card) => card);
   for (let i = deck.length - 1; i > 0; i--) {
@@ -136,7 +136,7 @@ export function optionsOf(hand: Hand): Options | null {
 }
 
 /** Gives the hand after the action of the player whose turn it is, or why it is refused. */
-export function act(hand: Hand, action: Action): Hand | string {
+export function act(hand: Hand, action: Move): Hand | string {
   const player = hand.players.find(({ seat }) => seat === hand.turn);
   const options = optionsOf(hand);
   if (!player || !options) return 'The hand is over.';
