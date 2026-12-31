@@ -103,7 +103,7 @@ What building Sea Battle showed (#19):
 | Tests could not tell a missing secret from no secret | The testkit asks for `secrets` in every state, or `null` for a game without any |
 | The contract test of Sea Battle played long matches and was too slow for CI | It aims better now, the time limit is higher, and the testkit README says how |
 | A game is listed in three files, because the browser must not load rules and the server must not load screens | Kept. A test checks that the lists match |
-| One deadline at a time | Kept. A game with several clocks gives the next one. To check again with Match-3 Battle |
+| One deadline at a time | Kept. A game with several clocks gives the next one. Match-3 Battle, in real time, also needs only one: the waiting time of a player is checked when they swap |
 | The hub knows winners but no scores | Kept. A game shows its own scores in its view, also after the match |
 
 ## 5. Identity

@@ -92,6 +92,7 @@ Do not use Render's own rollback button: it changes only the server, and players
 | `games/sea-battle` | Find the hidden fleet, for two players |
 | `games/word-spies` | Two teams with word clues, for 4 to 10 players |
 | `games/poker` | No-limit hold'em with play chips, for 2 to 8 players |
+| `games/match3-battle` | Lines of gems against each other, in real time, for two players |
 | `games/template` | A small game to copy, not shown to players. See [Adding a game](docs/ADDING_A_GAME.md) |
 | `e2e` | Browser tests with several players |
 | `tools/eslint` | The lint rule that keeps modules separate |
