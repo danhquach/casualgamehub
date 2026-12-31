@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { ClientReply, Player } from '@hub/protocol';
+import { HubError } from './hub-error';
 import { randomPlayer } from './random-player';
 import type { HubSocket } from './sockets';
 
@@ -39,10 +40,22 @@ export class Identities {
     return { token: identity.token, me: identity.player };
   }
 
-  /** The player this connection is, once it has said hello. */
-  playerOf(socket: HubSocket): Player | undefined {
+  /** The player this connection is. Throws `no_player` before hello. */
+  playerOf(socket: HubSocket): Player {
+    return this.identityOf(socket).player;
+  }
+
+  /** Gives the player with the new name. */
+  rename(socket: HubSocket, name: string): Player {
+    const identity = this.identityOf(socket);
+    identity.player = { ...identity.player, name };
+    return identity.player;
+  }
+
+  private identityOf(socket: HubSocket): Identity {
     const identity = this.byToken.get(this.tokenOf.get(socket.conn) ?? '');
-    return identity?.socket === socket ? identity.player : undefined;
+    if (identity?.socket !== socket) throw new HubError('no_player');
+    return identity;
   }
 
   private create(): Identity {

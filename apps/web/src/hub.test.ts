@@ -168,6 +168,20 @@ test('starts over when leaving a room fails', async () => {
   expect(socket.io.engine.close).toHaveBeenCalledOnce();
 });
 
+test('a new name is shown once the server has accepted it', async () => {
+  const { hub, last } = await start();
+  const renamed = hub.rename('Sam');
+  expect(last()).toMatchObject({ me });
+  await answer('rename', ok({ me: { ...me, name: 'Sam' } }));
+  expect(await renamed).toBe(true);
+  expect(last()).toMatchObject({ me: { ...me, name: 'Sam' } });
+
+  const refused = hub.rename('Alex');
+  await answer('rename', error('rate_limited'));
+  expect(await refused).toBe(false);
+  expect(last()).toMatchObject({ me: { ...me, name: 'Sam' } });
+});
+
 test('a room message that does not fit the schema is ignored', async () => {
   const { last } = await start();
   const before = last();

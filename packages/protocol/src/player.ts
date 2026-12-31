@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_NAME_LENGTH } from './name.ts';
 
 export const COLORS = [
   'red',
@@ -43,7 +44,11 @@ export const AVATARS = [
 /** What everyone may know about a player. Never add anything secret here. */
 export const playerSchema = z.strictObject({
   playerId: z.uuid(),
-  name: z.string().min(2).max(20),
+  /** Already cleaned by the server. The limit is in UTF-16 units, at most two per character. */
+  name: z
+    .string()
+    .min(1)
+    .max(2 * MAX_NAME_LENGTH),
   color: z.enum(COLORS),
   avatar: z.enum(AVATARS),
 });

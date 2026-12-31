@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Home } from './Home';
 import { connectToHub, type Hub, type HubState } from './hub';
-import { PlayerBadge } from './PlayerBadge';
+import { Me } from './Me';
 import { openRoom, useRoomCode } from './room-route';
 import { RoomPage } from './RoomPage';
 
@@ -36,21 +36,26 @@ export function App() {
     );
   }
 
+  // The latest room can be one the player is just leaving.
+  const room = state.status === 'online' && state.room?.code === code ? state.room : null;
+
   return (
     <main>
       <h1>Casual Game Hub</h1>
       <p role="status">Server: {state.status}</p>
       {state.status === 'online' && (
         <>
-          <p>
-            You are <PlayerBadge player={state.me} />
-          </p>
+          <Me
+            chosenName={state.me.name}
+            player={room?.players.find((p) => p.playerId === state.me.playerId) ?? state.me}
+            onRename={async (name) => (await hub.current?.rename(name)) ?? false}
+          />
           {code === null ? (
             <Home problem={state.problem} onCreate={() => void createRoom()} />
           ) : (
             <RoomPage
               me={state.me}
-              room={state.room?.code === code ? state.room : null}
+              room={room}
               problem={state.problem}
               onRetry={() => hub.current?.goTo(code)}
             />
