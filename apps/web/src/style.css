@@ -1,0 +1,192 @@
+:root {
+  --page: #f4f5f9;
+  --card: #ffffff;
+  --text: #1c1e26;
+  --muted: #565b6b;
+  --line: #858a9a;
+  --accent: #3f4fc4;
+  --on-accent: #ffffff;
+  --good: #1a7340;
+  --bad: #b3261e;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #14161d;
+    --card: #20232d;
+    --text: #eceef5;
+    --muted: #a9aebf;
+    --line: #747a8c;
+    --accent: #aab5ff;
+    --on-accent: #14161d;
+    --good: #7ddba0;
+    --bad: #ffb4ab;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+main {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+/* Only focused by the page itself, so a screen reader continues from there. */
+h2:focus {
+  outline: none;
+}
+
+p {
+  margin: 0;
+}
+
+/* Disables everything in it while the connection is down. */
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+button,
+input {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button.main {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+button:disabled,
+input:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[role='alert'] {
+  color: var(--bad);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.card {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--card);
+}
+
+/* Things next to each other that move to a new line when there is no room. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.field {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.field input {
+  width: 100%;
+}
+
+.row:has(> .field) {
+  align-items: end;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  font-size: 1.25rem;
+}
+
+.players {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.players li {
+  min-height: 3.75rem;
+  padding: 0.5rem 0;
+}
+
+.players li + li {
+  border-top: 1px solid var(--line);
+}
+
+.players button {
+  margin-left: auto;
+}
+
+.tag {
+  padding: 0 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.tag.online {
+  color: var(--good);
+}

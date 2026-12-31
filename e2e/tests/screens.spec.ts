@@ -1,0 +1,136 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from '../players';
+
+const PHONE = { width: 360, height: 640 };
+const players = (page: Page) => page.getByRole('list', { name: 'Players' }).getByRole('listitem');
+
+/** Goes to the control with Tab, as someone without a mouse does. */
+async function tabTo(page: Page, name: string) {
+  const control = page.getByLabel(name, { exact: true }).or(page.getByRole('button', { name }));
+  const isThere = () =>
+    control.evaluateAll((all) => all.some((element) => element === document.activeElement));
+  for (let i = 0; i < 20; i++) {
+    if (await isThere()) return;
+    await page.keyboard.press('Tab');
+  }
+  throw new Error(`"${name}" cannot be reached with Tab`);
+}
+
+async function press(page: Page, name: string) {
+  await tabTo(page, name);
+  await page.keyboard.press('Enter');
+}
+
+/** Nothing sticks out at the side, and every control is big enough to tap. */
+async function expectToFit(page: Page) {
+  const root = page.locator('html');
+  expect(await root.evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
+  for (const control of await page.locator('button, input').all()) {
+    const box = (await control.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+}
+
+test('two players join by the copied link, one renames, the other sees it', async ({
+  openPlayers,
+}) => {
+  const [host, alice, bob] = await openPlayers(3);
+  await host.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await host.goto('/');
+  await host.getByRole('button', { name: 'Create a room' }).click();
+  await host.getByRole('button', { name: 'Copy link' }).click();
+  await expect(host.getByText('Link copied.')).toBeVisible();
+  const link = await host.evaluate(() => navigator.clipboard.readText());
+  expect(link).toBe(host.url());
+
+  await alice.goto(link);
+  await expect(players(host)).toHaveCount(2);
+  await bob.goto(link);
+  await expect(players(alice)).toHaveCount(3);
+  await alice.getByRole('button', { name: 'Change name' }).click();
+  await alice.getByLabel('Your name').fill('Alex');
+  await alice.getByRole('button', { name: 'Save' }).click();
+  await expect(players(bob).nth(1)).toContainText('Alex');
+});
+
+test('without access to the clipboard, the link is selected to copy by hand', async ({
+  openPlayers,
+}) => {
+  const [page] = await openPlayers(1);
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'clipboard', { value: undefined }),
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create a room' }).click();
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await expect(page.getByText('Copy the selected link yourself.')).toBeVisible();
+  const field = page.getByLabel('Link to this room');
+  await expect(field).toBeFocused();
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe(page.url());
+});
+
+test('everything works with only a keyboard', async ({ openPlayers }) => {
+  const [alice, bob] = await openPlayers(2);
+  await alice.goto('/');
+  await expect(alice.getByRole('status')).toHaveText('Server: online');
+  await alice.keyboard.press('Tab');
+  await expect(alice.getByRole('button', { name: 'Change name' })).toBeFocused();
+  await alice.keyboard.press('Enter');
+  await expect(alice.getByLabel('Your name')).toBeFocused();
+  await alice.keyboard.press('ControlOrMeta+a');
+  await alice.keyboard.type('Alice');
+  await alice.keyboard.press('Enter');
+  await expect(alice.getByRole('button', { name: 'Change name' })).toBeFocused();
+
+  await press(alice, 'Create a room');
+  const title = alice.getByRole('heading', { name: /^Room/ });
+  await expect(title).toBeFocused();
+  const code = (await title.innerText()).replace('Room ', '');
+
+  await bob.goto('/');
+  await tabTo(bob, 'Room code');
+  await bob.keyboard.type(code);
+  await bob.keyboard.press('Enter');
+  await expect(players(alice)).toHaveCount(2);
+
+  await tabTo(bob, 'Leave room');
+  alice.once('dialog', (dialog) => void dialog.accept());
+  await tabTo(alice, 'Copy link');
+  await alice.keyboard.press('Tab');
+  await expect(alice.getByRole('button', { name: /^Remove/ })).toBeFocused();
+  await alice.keyboard.press('Enter');
+  await expect(players(alice)).toHaveCount(1);
+  await expect(alice.getByRole('list', { name: 'Players' })).toBeFocused();
+  await expect(bob.getByRole('heading', { name: 'You are not in a room' })).toBeFocused();
+  await press(bob, 'Back to home');
+  await expect(bob.getByRole('heading', { name: 'Play with friends' })).toBeFocused();
+
+  await press(alice, 'Leave room');
+  await expect(alice.getByRole('button', { name: 'Create a room' })).toBeVisible();
+});
+
+test('every screen fits a small phone, also with the longest names', async ({ openPlayers }) => {
+  const [alice, bob] = await openPlayers(2);
+  for (const page of [alice, bob]) {
+    await page.setViewportSize(PHONE);
+    await page.goto('/');
+    await expectToFit(page);
+    await page.getByRole('button', { name: 'Change name' }).click();
+    await page.getByLabel('Your name').fill('W'.repeat(20));
+    await expectToFit(page);
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('W'.repeat(20))).toBeVisible();
+    await expectToFit(page);
+  }
+  await alice.getByRole('button', { name: 'Create a room' }).click();
+  await expect(players(alice)).toHaveCount(1);
+  await bob.goto(alice.url());
+  await expect(players(alice)).toHaveCount(2);
+  for (const page of [alice, bob]) await expectToFit(page);
+
+  await bob.goto('/#/r/BCDFGH');
+  await expect(bob.getByRole('alert')).toBeVisible();
+  await expectToFit(bob);
+});

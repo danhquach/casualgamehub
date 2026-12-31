@@ -1,7 +1,16 @@
 import type { ErrorCode, RoomPlayer } from '@hub/protocol';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { RoomPage } from './RoomPage';
+
+beforeEach(() => {
+  const address = { origin: 'https://hub.example', pathname: '/hub/', hash: '#/r/x', search: '?y' };
+  vi.stubGlobal('location', address);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const me: RoomPlayer = {
   playerId: '00000000-0000-4000-8000-000000000001',
@@ -47,10 +56,19 @@ test('players without a connection are marked', () => {
 
 test('the host is marked, and only the host can remove others', () => {
   const asHost = render(null, [me, other]);
-  expect(asHost.match(/– host/g)).toHaveLength(1);
+  expect(asHost.match(/>host</g)).toHaveLength(1);
   expect(asHost).toContain('Remove Calm Fox');
   expect(asHost).not.toContain('Remove Brave Otter');
   expect(render(null, [me, other], other.playerId)).not.toContain('Remove');
+});
+
+test('the link to share has the room code and nothing else from the address bar', () => {
+  expect(render(null)).toContain('value="https://hub.example/hub/#/r/BCDFGH"');
+});
+
+test('a name cannot add attributes to the button for removing the player', () => {
+  const html = render(null, [me, { ...other, name: '" onfocus="x' }]);
+  expect(html).toContain('aria-label="Remove &quot; onfocus=&quot;x"');
 });
 
 test('names are shown as text', () => {

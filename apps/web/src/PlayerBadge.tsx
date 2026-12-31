@@ -42,10 +42,11 @@ const background: Record<Color, string> = {
 
 export function PlayerBadge({ player }: { player: Player }) {
   return (
-    <span>
+    <span className="badge">
       <span
+        className="avatar"
         aria-hidden="true"
-        style={{ background: background[player.color], borderRadius: '50%', padding: '0.25em' }}
+        style={{ background: background[player.color] }}
       >
         {emoji[player.avatar]}
       </span>{' '}

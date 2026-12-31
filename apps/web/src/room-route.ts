@@ -9,6 +9,11 @@ export function openRoom(code: string): void {
   location.hash = `#/r/${code}`;
 }
 
+/** The link to share. Without anything else that is in the address bar. */
+export function roomLink(code: string): string {
+  return `${location.origin}${location.pathname}#/r/${code}`;
+}
+
 export function openHome(): void {
   location.hash = '#/';
 }
