@@ -33,7 +33,7 @@ test('players join by code and by link, and everyone sees who is there', async (
   await carol.reload();
   await expect(players(carol)).toHaveCount(2);
   await carol.close();
-  await expect(players(alice)).toHaveCount(1);
+  await expect(players(alice).last()).toContainText('offline');
 });
 
 test('back and forward leave and rejoin the room', async ({ openPlayers }) => {

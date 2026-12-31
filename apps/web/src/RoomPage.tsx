@@ -34,6 +34,7 @@ export function RoomPage({ me, room, problem, onRetry }: Props) {
           <li key={player.playerId}>
             <PlayerBadge player={player} />
             {player.playerId === me.playerId && ' (you)'}
+            {!player.online && ' – offline'}
           </li>
         ))}
       </ul>

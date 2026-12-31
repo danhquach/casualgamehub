@@ -9,7 +9,7 @@ const me: Player = {
   color: 'teal',
   avatar: 'otter',
 };
-const room = (code: string): Room => ({ code, players: [me] });
+const room = (code: string): Room => ({ code, players: [{ ...me, online: true }] });
 
 interface Request {
   name: ClientMessage;
@@ -90,16 +90,93 @@ async function start() {
   return { hub, last: () => states.at(-1) };
 }
 
-test('joins the room again after a lost connection', async () => {
+test('after a lost connection, keeps showing the room and joins it again', async () => {
   const { hub, last } = await start();
   hub.goTo('BCDFGH');
+  socket.emit('room', room('BCDFGH'));
   await answer('joinRoom', ok());
   socket.drop();
-  expect(last()).toEqual({ status: 'offline' });
+  expect(last()).toEqual({ status: 'reconnecting', me, room: room('BCDFGH'), problem: null });
+  socket.emit('connect_error');
+  expect(last()).toMatchObject({ status: 'reconnecting' });
 
   socket.connect();
   await sayHello();
+  expect(last()).toEqual({ status: 'online', me, room: room('BCDFGH'), problem: null });
   expect(socket.requests).toMatchObject([{ name: 'joinRoom', data: { code: 'BCDFGH' } }]);
+});
+
+test('without a first connection, says the server is offline', () => {
+  const states: HubState[] = [];
+  connectToHub((state) => states.push(state));
+  socket.emit('connect_error');
+  expect(states).toEqual([{ status: 'offline' }]);
+});
+
+test('sends nothing while reconnecting', async () => {
+  const { hub } = await start();
+  socket.drop();
+  expect(await hub.rename('Sam')).toBe(false);
+  expect(await hub.createRoom()).toBeNull();
+  hub.goTo('BCDFGH');
+  hub.goTo(null);
+  expect(socket.requests).toEqual([]);
+});
+
+test('a room left while reconnecting is left once connected', async () => {
+  const { hub } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', ok());
+  socket.drop();
+  hub.goTo(null);
+
+  socket.connect();
+  await sayHello();
+  await answer('leaveRoom', ok());
+  expect(socket.requests).toEqual([]);
+
+  // Only once.
+  socket.drop();
+  socket.connect();
+  await sayHello();
+  expect(socket.requests).toEqual([]);
+});
+
+test('going elsewhere while reconnecting clears the old problem', async () => {
+  const { hub, last } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', error('room_not_found'));
+  socket.drop();
+  hub.goTo('GHJKMN');
+  expect(last()).toEqual({ status: 'reconnecting', me, room: null, problem: null });
+});
+
+test('an answer to an earlier leave does not hide a later one that got lost', async () => {
+  const { hub } = await start();
+  hub.goTo('BCDFGH');
+  hub.goTo('GHJKMN');
+  hub.goTo(null);
+  await answer('joinRoom', ok());
+  await answer('leaveRoom', ok());
+  socket.drop();
+  socket.requests = [];
+
+  socket.connect();
+  await sayHello();
+  expect(socket.requests.map(({ name }) => name)).toEqual(['leaveRoom']);
+});
+
+test('when the connection is lost before leaving is confirmed, leaves again', async () => {
+  const { hub } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', ok());
+  hub.goTo('GHJKMN');
+  socket.drop();
+  socket.requests = [];
+
+  socket.connect();
+  await sayHello();
+  expect(socket.requests.map(({ name }) => name)).toEqual(['leaveRoom', 'joinRoom']);
 });
 
 test('after losing the player to another tab, taking them back joins the room again', async () => {
