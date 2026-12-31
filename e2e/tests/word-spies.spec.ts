@@ -167,13 +167,23 @@ async function expectToFit(page: Page) {
 
 async function expectToFitIn(page: Page, width: number) {
   expect(await page.locator('html').evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(width);
-  const words = await page.locator('.word-spies-word').evaluateAll((all) =>
-    all.map((word) => {
+  const words = page.locator('.word-spies-word');
+  await expect(words).toHaveCount(25);
+  const tooBig = await words.evaluateAll((all) => {
+    const fits = (word: Element) => {
       const { height, width } = word.getBoundingClientRect();
-      const size = parseFloat(getComputedStyle(word).fontSize);
-      return { size, lines: Math.round(height / (size * 1.5)), out: width > word.parentElement!.clientWidth };
-    }),
-  );
-  expect(words).toHaveLength(25);
-  expect(words.filter(({ size, lines, out }) => size < 14 || lines !== 1 || out)).toEqual([]);
+      const { fontSize } = getComputedStyle(word);
+      return height < parseFloat(fontSize) * 2 && width <= word.parentElement!.clientWidth;
+    };
+    // The widest words of the list, which are not on every board.
+    const text = all[0]!.firstChild!;
+    const own = text.nodeValue;
+    const wide = ['mushroom', 'mountain', 'sandwich', 'hammock'].filter((word) => {
+      text.nodeValue = word;
+      return !fits(all[0]!);
+    });
+    text.nodeValue = own;
+    return [...wide, ...all.filter((word) => !fits(word)).map((word) => word.textContent)];
+  });
+  expect(tooBig).toEqual([]);
 }

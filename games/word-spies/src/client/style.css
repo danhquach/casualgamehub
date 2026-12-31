@@ -139,14 +139,20 @@
   background: var(--card);
 }
 
-/* The longest words have 8 letters and stay on one line. */
-@media (max-width: 22rem) {
+/* The longest words stay on one line, also in the wide fonts of some systems. */
+@media (max-width: 26rem) {
   .word-spies-card {
     padding: 0.25rem 0;
   }
 
   .word-spies-word {
-    font-size: 0.875rem;
+    font-size: 0.9375rem;
+  }
+}
+
+@media (max-width: 22.4rem) {
+  .word-spies-word {
+    font-size: 0.8125rem;
   }
 }
 
