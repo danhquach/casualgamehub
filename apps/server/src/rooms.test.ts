@@ -56,7 +56,7 @@ test('creating a room gives a code and puts the player in it', async () => {
 
   expect(code).toMatch(/^[A-Z0-9]{6}$/);
   expect(roomCodeSchema.parse(code)).toBe(code);
-  expect(alice.seen).toEqual([{ code, players: [alice.me] }]);
+  expect(alice.seen).toEqual([{ code, players: [{ ...alice.me, online: true }] }]);
 });
 
 test('codes have no characters that look alike', () => {
@@ -74,7 +74,7 @@ test.each(['toUpperCase', 'toLowerCase'] as const)('joining works with the code 
   expect(ids(bob.seen.at(-1))).toEqual([alice.me.playerId, bob.me.playerId]);
 });
 
-test('everyone in the room sees joins, leaves and lost connections; others see nothing', async () => {
+test('everyone in the room sees joins and leaves; others see nothing', async () => {
   const { all } = await visitors(4);
   const [alice, bob, carol, outsider] = all as [Visitor, Visitor, Visitor, Visitor];
   const code = await create(alice);
@@ -85,7 +85,7 @@ test('everyone in the room sees joins, leaves and lost connections; others see n
 
   await leave(bob);
   await vi.waitFor(() => expect(ids(alice.seen.at(-1))).toEqual([a, c]));
-  carol.client.disconnect();
+  await leave(carol);
   await vi.waitFor(() => expect(ids(alice.seen.at(-1))).toEqual([a]));
 
   expect(ids(bob.seen.at(-1))).toEqual([a, b, c]);
@@ -275,7 +275,62 @@ describe('renaming', () => {
   });
 });
 
-describe('empty rooms', () => {
+const online = (room: Room | undefined) => room?.players.map((player) => player.online);
+
+describe('losing the connection', () => {
+  test('keeps the place, shows the player as offline, and coming back restores it', async () => {
+    const { url, all } = await visitors(3);
+    const [alice, bob, carol] = all as [Visitor, Visitor, Visitor];
+    for (const visitor of all) await rename(visitor, 'Sam');
+    const code = await create(alice);
+    await join(bob, code);
+    await join(carol, code);
+
+    bob.client.disconnect();
+    await vi.waitFor(() => expect(online(alice.seen.at(-1))).toEqual([true, false, true]));
+    expect(names(alice.seen.at(-1))).toEqual(['Sam', 'Sam 2', 'Sam 3']);
+
+    const back = await visit(url, bob.token);
+    expect(await join(back, code)).toBe('ok');
+    expect(online(back.seen.at(-1))).toEqual([true, true, true]);
+    expect(ids(back.seen.at(-1))).toEqual(all.map(({ me }) => me.playerId));
+    expect(names(back.seen.at(-1))).toEqual(['Sam', 'Sam 2', 'Sam 3']);
+    await vi.waitFor(() => expect(alice.seen.at(-1)).toEqual(back.seen.at(-1)));
+  });
+
+  test('a full room lets a player with a place back in, but nobody else', async () => {
+    const { url, all } = await visitors(MAX_ROOM_PLAYERS + 1);
+    const code = await create(all[0]!);
+    for (const visitor of all.slice(1, -1)) await join(visitor, code);
+    all[1]!.client.disconnect();
+    await vi.waitFor(() => expect(online(all[0]!.seen.at(-1))).toContain(false));
+
+    expect(await join(all.at(-1)!, code)).toBe('room_full');
+    expect(await join(await visit(url, all[1]!.token), code)).toBe('ok');
+  });
+
+  test('going to another room gives up the place', async () => {
+    const { url, all } = await visitors(2);
+    const [alice, bob] = all as [Visitor, Visitor];
+    await join(bob, await create(alice));
+    bob.client.disconnect();
+
+    await create(await visit(url, bob.token));
+    await vi.waitFor(() => expect(ids(alice.seen.at(-1))).toEqual([alice.me.playerId]));
+  });
+
+  test('a player can leave on a new connection without joining again', async () => {
+    const { url, all } = await visitors(2);
+    const [alice, bob] = all as [Visitor, Visitor];
+    await join(bob, await create(alice));
+    bob.client.disconnect();
+
+    expect(await leave(await visit(url, bob.token))).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(ids(alice.seen.at(-1))).toEqual([alice.me.playerId]));
+  });
+});
+
+describe('after a while', () => {
   const minutes = (count: number) => count * 60_000;
 
   beforeEach(() => {
@@ -286,62 +341,102 @@ describe('empty rooms', () => {
     vi.useRealTimers();
   });
 
-  function setup() {
+  /** A room with this many players. */
+  function setup(count = 1) {
     const rooms = new Rooms();
-    const socket = fakeSocket();
-    return { rooms, socket, code: rooms.create(socket, randomPlayer()) };
+    const [first, ...rest] = Array.from({ length: count }, () => ({
+      player: randomPlayer(),
+      socket: fakeSocket(),
+    }));
+    const code = rooms.create(first!.socket, first!.player);
+    for (const { socket, player } of rest) rooms.join(socket, player, code);
+    return { rooms, code, visitors: [first!, ...rest] };
   }
 
-  const exists = (rooms: Rooms, code: string) => {
+  /** The player ids in the room, seen by someone who joins and leaves again. Null if it is gone. */
+  function inside(rooms: Rooms, code: string): string[] | null {
+    const socket = fakeSocket();
+    const me = randomPlayer();
+    let seen: Room | undefined;
+    socket.on('room' as never, (room: Room) => {
+      seen ??= room;
+    });
     try {
-      rooms.join(fakeSocket(), randomPlayer(), code);
-      return true;
+      rooms.join(socket, me, code);
     } catch {
-      return false;
+      return null;
     }
-  };
+    rooms.leave(me);
+    return ids(seen)!.filter((id) => id !== me.playerId);
+  }
 
   test.each([
-    [9.9, true],
-    [10, false],
-  ])('after %d minutes, the room exists: %s', (time, expected) => {
-    const { rooms, socket, code } = setup();
-    rooms.leave(socket);
+    ['leaves', 9.9, true],
+    ['leaves', 10, false],
+    ['loses the connection', 9.9, true],
+    ['loses the connection', 10, false],
+  ])('%s, %d minutes later the room exists: %s', (how, time, expected) => {
+    const { rooms, code, visitors } = setup();
+    const { socket, player } = visitors[0]!;
+    if (how === 'leaves') rooms.leave(player);
+    else socket.disconnect();
     vi.advanceTimersByTime(minutes(time));
-    expect(exists(rooms, code)).toBe(expected);
+    expect(inside(rooms, code) !== null).toBe(expected);
   });
 
-  test('a lost connection counts as leaving', () => {
-    const { rooms, socket, code } = setup();
-    socket.disconnect();
-    vi.advanceTimersByTime(minutes(10));
-    expect(exists(rooms, code)).toBe(false);
-  });
-
-  test('a room with someone in it stays', () => {
-    const { rooms, code } = setup();
+  test('a room with someone online stays, and gives up the places of others after 10 minutes', () => {
+    const { rooms, code, visitors } = setup(2);
+    const [alice, bob] = visitors.map(({ player }) => player.playerId);
+    visitors[1]!.socket.disconnect();
+    vi.advanceTimersByTime(minutes(9.9));
+    expect(inside(rooms, code)).toEqual([alice, bob]);
+    vi.advanceTimersByTime(minutes(0.1));
+    expect(inside(rooms, code)).toEqual([alice]);
     vi.advanceTimersByTime(minutes(60));
-    expect(exists(rooms, code)).toBe(true);
+    expect(inside(rooms, code)).toEqual([alice]);
   });
 
   test('coming back starts the time again', () => {
-    const { rooms, socket, code } = setup();
-    const player = randomPlayer();
-    rooms.leave(socket);
-    vi.advanceTimersByTime(minutes(9));
-    rooms.join(socket, player, code);
-    vi.advanceTimersByTime(minutes(9));
-    rooms.leave(socket);
-    vi.advanceTimersByTime(minutes(9));
-    expect(exists(rooms, code)).toBe(true);
+    const { rooms, code, visitors } = setup();
+    const { player } = visitors[0]!;
+    let { socket } = visitors[0]!;
+    for (let i = 0; i < 3; i++) {
+      socket.disconnect();
+      vi.advanceTimersByTime(minutes(9));
+      socket = fakeSocket();
+      rooms.join(socket, player, code);
+      vi.advanceTimersByTime(minutes(9));
+    }
+    expect(inside(rooms, code)).toEqual([player.playerId]);
   });
 
-  test('leaving and joining many times adds one listener', () => {
-    const { rooms, socket, code } = setup();
+  test('a player whose room was deleted can start another', () => {
+    const { rooms, code, visitors } = setup();
+    const { socket, player } = visitors[0]!;
+    socket.disconnect();
+    vi.advanceTimersByTime(minutes(10));
+    const next = rooms.create(fakeSocket(), player);
+    expect(inside(rooms, code)).toBeNull();
+    expect(inside(rooms, next)).toEqual([player.playerId]);
+  });
+
+  test('an old connection closing late does not take the player offline', () => {
+    const { rooms, code, visitors } = setup();
+    const { socket, player } = visitors[0]!;
+    rooms.join(fakeSocket(), player, code);
+    socket.disconnect();
+    vi.advanceTimersByTime(minutes(60));
+    expect(inside(rooms, code)).toEqual([player.playerId]);
+  });
+
+  test('leaving and joining many times adds one listener and no timers', () => {
+    const { rooms, code, visitors } = setup();
+    const { socket, player } = visitors[0]!;
     for (let i = 0; i < 20; i++) {
-      rooms.leave(socket);
-      rooms.join(socket, randomPlayer(), code);
+      rooms.leave(player);
+      rooms.join(socket, player, code);
     }
     expect(socket.listenerCount('disconnect')).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

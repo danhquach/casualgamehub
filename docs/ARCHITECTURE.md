@@ -105,11 +105,13 @@ LOBBY --host starts--> PLAYING --outcome--> RESULTS --rematch / change game--> L
 - The host picks the game and settings, starts, and can kick. If the host is gone for 60 s, the longest-present online player becomes host.
 - Joining during a match means spectating until the next one.
 - Players stay in the room between games.
-- On disconnect a seat is held; the game's own deadlines decide what happens (e.g. poker checks or folds). Reconnecting restores the current view.
+- On disconnect a player shows as offline and keeps their place, name and seat for 10 minutes. Then they count as having left.
+- During a match, the game's own deadlines decide what happens (e.g. poker checks or folds). Reconnecting restores the current view.
 - A room holds up to 16 players: the largest game plus spectators.
 - A player is in one room at a time.
 - Every change sends the whole room (code and players) to everyone in it.
-- Empty rooms are deleted after 10 minutes.
+- A room is deleted once nobody has been online in it for 10 minutes.
+- While the connection is down, the page shows "Reconnecting" and disables every action.
 
 ## 7. Message flow
 

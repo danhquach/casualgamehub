@@ -18,11 +18,13 @@ import { claimPlayer, ownsPlayer } from './active-tab';
 import { loadToken, saveToken } from './token';
 
 export type HubState =
+  /** Not connected yet. Offline means that a try has failed; it keeps trying. */
   | { status: 'connecting' | 'offline' }
   /** This player is now in another tab. */
   | { status: 'replaced' }
   | {
-      status: 'online';
+      /** While reconnecting, the rest is what it was when the connection was lost. */
+      status: 'online' | 'reconnecting';
       me: Player;
       /** The latest room the server sent. Can be a room the player is just leaving. */
       room: Room | null;
@@ -61,6 +63,9 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
   /** Counts goTo() changes, so a late answer to an older request can be ignored. */
   let moves = 0;
   let creating = false;
+  /** The server may still keep the player's place in a room they left. */
+  let leaving = false;
+  let leaves = 0;
 
   function set(next: HubState) {
     state = next;
@@ -68,7 +73,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
   }
 
   function update(change: { me?: Player; room?: Room | null; problem?: ErrorCode | null }) {
-    if (state.status === 'online') set({ ...state, ...change });
+    if ('me' in state) set({ ...state, ...change });
   }
 
   async function request<M extends ClientMessage>(
@@ -96,8 +101,21 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     // A newer tab opened meanwhile. Its token must not be overwritten.
     if (!ownsPlayer()) return stop();
     saveToken(token);
-    set({ status: 'online', me, room: null, problem: null });
+    // Shown until the server sends the room again.
+    const room = 'room' in state ? state.room : null;
+    set({ status: 'online', me, room, problem: null });
+    if (leaving) leave();
     if (wanted !== null) void join(wanted);
+  }
+
+  function leave() {
+    leaving = true;
+    const latest = ++leaves;
+    // Not connected: sayHello() leaves.
+    if (state.status !== 'online') return;
+    request('leaveRoom', {}).then(() => {
+      if (latest === leaves) leaving = false;
+    }, restart);
   }
 
   async function join(code: string) {
@@ -121,17 +139,21 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
   }
 
   function fail(error: unknown) {
-    // Without a connection there is nothing to report: the page says it is offline.
+    // Without a connection there is nothing to report: the page says it is reconnecting.
     if (socket.connected) {
       update({ problem: error instanceof RequestError ? error.code : 'internal' });
     }
   }
 
+  function disconnected() {
+    set('me' in state ? { ...state, status: 'reconnecting' } : { status: 'offline' });
+  }
+
   socket.on('connect', () => {
     sayHello().catch(restart);
   });
-  socket.on('connect_error', () => set({ status: 'offline' }));
-  socket.on('disconnect', () => set({ status: 'offline' }));
+  socket.on('connect_error', disconnected);
+  socket.on('disconnect', disconnected);
   socket.on('replaced', stop);
   socket.on('room', (data) => {
     const room = serverMessages.room.safeParse(data);
@@ -146,6 +168,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       socket.connect();
     },
     async rename(name) {
+      if (state.status !== 'online') return false;
       try {
         update(await request('rename', { name }));
         return true;
@@ -175,10 +198,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       const failed = state.status === 'online' && state.problem !== null;
       if (code === wanted && !failed) return;
       moves++;
-      if (state.status === 'online' && wanted !== null && code !== wanted) {
-        // A new connection is in no room, so restarting leaves it too.
-        request('leaveRoom', {}).catch(restart);
-      }
+      if (wanted !== null && code !== wanted) leave();
       wanted = code;
       update({ room: null, problem: null });
       if (code !== null) void join(code);

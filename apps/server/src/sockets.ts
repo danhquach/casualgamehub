@@ -54,7 +54,7 @@ function createHandlers(roomLimit: RateLimit, renameLimit: RateLimit): Handlers 
     rename: (socket, { name }) => {
       if (!renameLimiter(socket).take()) throw new HubError('rate_limited');
       const me = identities.rename(socket, name);
-      rooms.update(socket, me);
+      rooms.update(me);
       return { me };
     },
     createRoom: (socket) => {
@@ -69,7 +69,7 @@ function createHandlers(roomLimit: RateLimit, renameLimit: RateLimit): Handlers 
       return {};
     },
     leaveRoom: (socket) => {
-      rooms.leave(socket);
+      rooms.leave(identities.playerOf(socket));
       return {};
     },
     ping: () => ({}),
@@ -113,6 +113,9 @@ export function attachSockets(
     // No long polling: one connection is one socket, so the limits below cover all its traffic.
     transports: ['websocket'],
     maxHttpBufferSize: MAX_PAYLOAD_BYTES,
+    // A connection that dies silently is noticed on both sides within 20 seconds.
+    pingInterval: 10_000,
+    pingTimeout: 10_000,
     // Browsers do not apply CORS to WebSockets, so the origin is checked here.
     allowRequest: (req, callback) => {
       const { origin } = req.headers;

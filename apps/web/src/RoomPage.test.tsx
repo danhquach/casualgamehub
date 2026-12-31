@@ -1,16 +1,17 @@
-import type { ErrorCode, Player } from '@hub/protocol';
+import type { ErrorCode, RoomPlayer } from '@hub/protocol';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { RoomPage } from './RoomPage';
 
-const me: Player = {
+const me: RoomPlayer = {
   playerId: '00000000-0000-4000-8000-000000000001',
   name: 'Brave Otter',
   color: 'teal',
   avatar: 'otter',
+  online: true,
 };
 
-const render = (problem: ErrorCode | null, players: Player[] = [me]) =>
+const render = (problem: ErrorCode | null, players: RoomPlayer[] = [me]) =>
   renderToStaticMarkup(
     <RoomPage me={me} room={{ code: 'BCDFGH', players }} problem={problem} onRetry={() => {}} />,
   );
@@ -24,6 +25,11 @@ test.each<[ErrorCode, string]>([
   const html = render(problem);
   expect(html).toContain(message);
   expect(html).not.toContain('BCDFGH');
+});
+
+test('players without a connection are marked', () => {
+  expect(render(null)).not.toContain('offline');
+  expect(render(null, [{ ...me, online: false }])).toContain('offline');
 });
 
 test('names are shown as text', () => {

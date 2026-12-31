@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { controlNetwork, RECONNECT } from '../network';
 import { expect, test } from '../players';
 
 const badge = (page: Page) => page.getByText(/^You are /);
@@ -31,28 +32,18 @@ test('a damaged token gives a working new player', async ({ openPlayers }) => {
 
 test('an older tab that reconnects does not take the player back', async ({ openPlayers }) => {
   const [first] = await openPlayers(1);
-  let network = true;
-  let drop = () => {};
-  await first.routeWebSocket(/socket\.io/, async (page) => {
-    if (!network) return page.close();
-    const server = page.connectToServer();
-    drop = () => {
-      network = false;
-      void page.close();
-      void server.close();
-    };
-  });
+  const network = await controlNetwork(first);
   await first.goto('/');
   const player = await identity(first);
-  drop();
-  await expect(first.getByRole('status')).toHaveText('Server: offline');
+  network.disconnect();
+  await expect(first.getByRole('status')).toHaveText('Connection lost. Reconnecting…');
 
   const second = await first.context().newPage();
   await second.goto('/');
   expect(await identity(second)).toBe(player);
 
-  network = true;
-  await expect(first.getByRole('status')).toHaveText('You are playing in another tab.');
+  network.restore();
+  await expect(first.getByRole('status')).toHaveText('You are playing in another tab.', RECONNECT);
   expect(await identity(second)).toBe(player);
 });
 

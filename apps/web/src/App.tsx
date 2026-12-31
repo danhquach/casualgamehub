@@ -5,6 +5,16 @@ import { Me } from './Me';
 import { openRoom, useRoomCode } from './room-route';
 import { RoomPage } from './RoomPage';
 
+const statusText = {
+  connecting: 'Connecting to the server…',
+  offline: 'The server cannot be reached. Trying again…',
+  online: 'Server: online',
+  reconnecting: 'Connection lost. Reconnecting…',
+};
+
+/** A fieldset without the browser's border and spacing. */
+const plain = { border: 0, margin: 0, padding: 0, minWidth: 0 };
+
 export function App() {
   const [state, setState] = useState<HubState>({ status: 'connecting' });
   const hub = useRef<Hub>(null);
@@ -37,14 +47,15 @@ export function App() {
   }
 
   // The latest room can be one the player is just leaving.
-  const room = state.status === 'online' && state.room?.code === code ? state.room : null;
+  const room = 'room' in state && state.room?.code === code ? state.room : null;
 
   return (
     <main>
       <h1>Casual Game Hub</h1>
-      <p role="status">Server: {state.status}</p>
-      {state.status === 'online' && (
-        <>
+      <p role="status">{statusText[state.status]}</p>
+      {'me' in state && (
+        // Disables everything in it, and keeps text the player is typing.
+        <fieldset disabled={state.status === 'reconnecting'} style={plain}>
           <Me
             chosenName={state.me.name}
             player={room?.players.find((p) => p.playerId === state.me.playerId) ?? state.me}
@@ -60,7 +71,7 @@ export function App() {
               onRetry={() => hub.current?.goTo(code)}
             />
           )}
-        </>
+        </fieldset>
       )}
     </main>
   );

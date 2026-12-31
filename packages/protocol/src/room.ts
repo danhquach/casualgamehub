@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { playerSchema } from './player.ts';
 
+/** A player as the others in the room see them. */
+export const roomPlayerSchema = playerSchema.extend({
+  /** False while they have no connection. Their place is kept for a while. */
+  online: z.boolean(),
+});
+
 /**
  * No vowels, so codes do not spell words. No 0, O, 1, I or L, and only the letter of
  * 2 Z, 5 S, 6 G and 8 B, so no two characters look alike.
@@ -21,7 +27,8 @@ export const roomCodeSchema = z
 export const roomSchema = z.strictObject({
   code: roomCodeSchema,
   /** Longest in the room first. */
-  players: z.array(playerSchema).max(MAX_ROOM_PLAYERS),
+  players: z.array(roomPlayerSchema).max(MAX_ROOM_PLAYERS),
 });
 
+export type RoomPlayer = z.infer<typeof roomPlayerSchema>;
 export type Room = z.infer<typeof roomSchema>;
