@@ -93,7 +93,18 @@ importers:
         specifier: 1.63.0
         version: 1.63.0
 
-  games/poker: {}
+  games/poker:
+    dependencies:
+      '@hub/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@hub/game-testkit':
+        specifier: workspace:*
+        version: link:../../packages/game-testkit
 
   games/registry:
     dependencies:
