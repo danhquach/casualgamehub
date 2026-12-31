@@ -172,8 +172,8 @@ async function expectToFitIn(page: Page, width: number) {
   const tooBig = await words.evaluateAll((all) => {
     const fits = (word: Element) => {
       const { height, width } = word.getBoundingClientRect();
-      const { fontSize } = getComputedStyle(word);
-      return height < parseFloat(fontSize) * 2 && width <= word.parentElement!.clientWidth;
+      const size = parseFloat(getComputedStyle(word).fontSize);
+      return size >= 13 && height < size * 2 && width <= word.parentElement!.clientWidth;
     };
     // The widest words of the list, which are not on every board.
     const text = all[0]!.firstChild!;
