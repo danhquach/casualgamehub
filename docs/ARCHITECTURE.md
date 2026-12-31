@@ -169,7 +169,7 @@ Poker follows the usual rules of a no-limit hold'em tournament. Where they leave
 - **Button and blinds:** the big blind always moves to the next player still in. The small blind and the button follow, also to the place of someone who is out; then nobody pays the small blind or the button is at an empty place.
 - **Blinds double** after the chosen time, from the next hand on, up to all chips on the table.
 - **Turns:** when the time is up, a player checks if possible and otherwise folds. Players who are offline, or missed two turns in a row, get 5 seconds instead of the full time.
-- **Leaving:** a player who leaves folds and takes the last free place. Their bet stays in the pot, and all their other chips are gone. Someone who is all in wins only as much of the bet as they paid themselves; what then belongs to nobody is gone, too. The same happens to a player who is online but misses 20 turns in a row.
+- **Leaving:** a player who leaves folds and takes the last free place. Their bet stays in the pot, and all their other chips are gone. Someone who is all in wins only as much of the bet as they paid themselves; what then belongs to nobody is gone, too. A player who is online but misses 20 turns in a row counts as one who left.
 - **Standings:** of players who go out in the same hand, the one who began it with more chips is better. With the same number of chips, they share the place.
 - **Showing cards:** if someone is all in, everyone still in the hand shows. Otherwise the last one to raise on the river, or who is left of the button, shows first, and then only players whose cards are not beaten. Nobody ever sees the other cards.
 

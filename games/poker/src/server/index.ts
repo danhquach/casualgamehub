@@ -5,6 +5,8 @@ import {
   MAX_MISSED_TURNS,
   type Action,
   type Blinds,
+  type LastMove,
+  type Move,
   type PlayerView,
   type View,
 } from '../view.ts';
@@ -39,6 +41,7 @@ export interface State {
   players: Player[];
   /** Has all players who were not out when it began, with their chips. */
   hand: Hand;
+  last: LastMove | null;
   blinds: Blinds;
   blindsDoubleAt: number | null;
   /** The places of the last hand. Someone who is out keeps theirs until the next hand. */
@@ -93,7 +96,7 @@ function blindsAt(
 
 /** Deals a hand to everyone who is not out. */
 function deal(
-  state: Omit<State, 'hand' | 'blinds' | 'blindsDoubleAt'>,
+  state: Omit<State, 'hand' | 'last' | 'blinds' | 'blindsDoubleAt'>,
   stackOf: (seat: SeatId) => number,
   { now, rng }: Ctx,
 ): State {
@@ -106,7 +109,7 @@ function deal(
     // Nobody pays a small blind that belongs to someone who is out.
     { small: order.some(({ seat }) => seat === small) ? small : null, big, amounts: blinds },
   );
-  return settle({ ...state, phase: 'playing', hand, blinds, blindsDoubleAt }, now);
+  return settle({ ...state, phase: 'playing', hand, last: null, blinds, blindsDoubleAt }, now);
 }
 
 /**
@@ -159,10 +162,17 @@ function setClock(state: State, now: number): State {
 
 /** Takes a player out for good. They fold, and their chips are gone. */
 function remove(state: State, seat: SeatId, now: number): State {
-  const next = withPlayer(state, seat, { place: playing(state).length });
+  const last: LastMove = { seat, did: 'left', bet: 0 };
+  const next = { ...withPlayer(state, seat, { place: playing(state).length }), last };
   const hand = leave(state.hand, seat);
   const waiting = hand.turn !== null && hand.turn === state.hand.turn;
   return waiting ? { ...next, hand } : settle({ ...next, hand }, now);
+}
+
+function lastMove({ players, turn, highestBet }: Hand, move: Move): LastMove {
+  const { seat, stack, bet } = players.find((player) => player.seat === turn)!;
+  const paid = { fold: bet, check: bet, call: Math.min(highestBet, bet + stack) };
+  return { seat, did: move.type, bet: move.type === 'raise' ? move.to : paid[move.type] };
 }
 
 export const game: Rules = {
@@ -195,7 +205,8 @@ export const game: Rules = {
     const next = act(hand, action);
     if (typeof next === 'string') return refuse(next);
     const present = withPlayer(state, seat, { missed: 0 });
-    return { ok: true, state: settle({ ...present, hand: next }, now) };
+    const last = lastMove(hand, action);
+    return { ok: true, state: settle({ ...present, hand: next, last }, now) };
   },
 
   onSeatStatus({ now }, state, seat, status) {
@@ -219,11 +230,13 @@ export const game: Rules = {
     if (missed >= MAX_MISSED_TURNS) return remove(state, player.seat, ctx.now);
     const type = optionsOf(hand)!.call === 0 ? 'check' : 'fold';
     const next = act(hand, { type }) as Hand;
-    return settle({ ...withPlayer(state, player.seat, { missed }), hand: next }, ctx.now);
+    const last = lastMove(hand, { type });
+    return settle({ ...withPlayer(state, player.seat, { missed }), hand: next, last }, ctx.now);
   },
 
   viewFor(state, viewer) {
-    const { phase, handNumber, players, hand, button, blinds, blindsDoubleAt, endsAt } = state;
+    const { phase, handNumber, players, hand, last, button } = state;
+    const { blinds, blindsDoubleAt, endsAt } = state;
     const { street, board, turn, result } = hand;
     const collected = hand.players.map((each) => ({ ...each, paid: each.total - each.bet }));
 
@@ -252,6 +265,7 @@ export const game: Rules = {
       street,
       board,
       pots: result?.pots ?? splitPots(collected),
+      last,
       turn,
       options: optionsOf(hand),
       endsAt: phase === 'over' ? null : endsAt,

@@ -1,0 +1,47 @@
+import type { SeatId, SeatInfo } from '@hub/game-sdk';
+import type { PlayerView, View } from '../view.ts';
+import { Cards, HiddenCards } from './Cards.tsx';
+import { chipsText, didText, placeText } from './text.ts';
+
+interface Props {
+  view: View;
+  mySeat: SeatId | null;
+  seats: readonly SeatInfo[];
+}
+
+/** Everyone at the table, with their chips and what they did. */
+export function Seats({ view, mySeat, seats }: Props) {
+  const { players, turn, button } = view;
+
+  const tile = (player: PlayerView) => {
+    const { seat, place, away, stack, folded, cards, category } = player;
+    const { avatar, name } = seats.find(({ id }) => id === seat)!;
+    const notes = [seat === mySeat && 'you', away && 'away'].filter(Boolean);
+    // Who goes out in this hand is still shown with their cards until the next one.
+    const inHand = !folded;
+    return (
+      <li
+        key={seat}
+        className={`poker-seat ${seat === turn ? 'turn' : ''} ${inHand ? '' : 'folded'}`}
+        aria-current={seat === turn || undefined}
+      >
+        <p className="poker-name">
+          <span aria-hidden>{avatar}</span> {name}
+          {notes.length > 0 && <span className="muted"> ({notes.join(', ')})</span>}
+        </p>
+        {seat === button && <p className="poker-dealer">Dealer</p>}
+        <p>{place === null ? `${chipsText(stack)} chips` : placeText(place)}</p>
+        {inHand && (cards ? <Cards cards={cards} label={`Cards of ${name}`} /> : <HiddenCards />)}
+        {inHand && category && <p>{category}</p>}
+        {turn !== null && place === null && <p>{didText(player) || '\u{a0}'}</p>}
+        {turn === null && place === null && folded && <p>Folded</p>}
+      </li>
+    );
+  };
+
+  return (
+    <ul className="poker-seats" role="list" aria-label="Players at the table">
+      {players.map(tile)}
+    </ul>
+  );
+}

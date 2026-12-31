@@ -1,0 +1,210 @@
+/* Uses the colours of the hub, so it follows its light and dark mode. */
+.poker {
+  display: grid;
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.poker-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+/* Only for screen readers. */
+.poker-read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Only focused by the game itself, so a screen reader continues from there. */
+.poker-status:focus {
+  outline: none;
+}
+
+.poker h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.poker ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.poker [aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.poker-table {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  padding: 0.75rem 0.5rem;
+  border: 2px solid var(--line);
+  border-radius: 2rem;
+  text-align: center;
+}
+
+.poker-cards {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.poker-card {
+  display: grid;
+  place-items: center;
+  min-width: 2.5rem;
+  height: 2rem;
+  padding: 0 0.125rem;
+  border: 1px solid #6b6f7d;
+  border-radius: 0.25rem;
+  /* Cards are white in dark mode, too. */
+  background: #ffffff;
+  color: #1c1e26;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.poker-card.red {
+  color: #b3261e;
+}
+
+.poker-card.back {
+  min-width: 1.25rem;
+  background: repeating-linear-gradient(45deg, #3f4fc4 0 3px, #ffffff 3px 5px);
+}
+
+.poker-table .poker-card,
+.poker-moves .poker-card {
+  height: 2.75rem;
+}
+
+/* As high as the cards that come later. */
+.poker-no-cards {
+  display: grid;
+  align-content: center;
+  min-height: 2.75rem;
+}
+
+.poker-seats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+@media (min-width: 40rem) {
+  .poker-seats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.poker-seat {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.125rem;
+  padding: 0.5rem;
+  border: 2px solid var(--line);
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+}
+
+.poker-seat.turn {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+}
+
+.poker-seat.folded {
+  border-style: dashed;
+}
+
+.poker-name {
+  font-weight: 600;
+}
+
+.poker-dealer {
+  justify-self: start;
+  padding: 0 0.5rem;
+  border-radius: 1rem;
+  background: var(--text);
+  color: var(--card);
+}
+
+/* Stays in sight on a phone, wherever the player is on the screen. */
+.poker-actions {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+  background: var(--card);
+}
+
+/* On a phone on its side, it would cover the table. */
+@media (max-height: 30rem) {
+  .poker-actions {
+    position: static;
+  }
+}
+
+.poker-actions button {
+  padding: 0.5rem;
+}
+
+.poker-bet {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.poker-bet input[type='range'] {
+  width: 100%;
+  min-height: 1.75rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.poker-presets {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 0.25rem;
+}
+
+.poker-presets button {
+  min-height: 2.25rem;
+  padding: 0.25rem;
+  font-size: 0.875rem;
+}
+
+.poker-amount {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.poker-amount input {
+  width: 100%;
+  padding: 0.5rem;
+}
+
+.poker-amount input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+
+.poker-moves {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.poker-moves button {
+  flex: 1;
+}

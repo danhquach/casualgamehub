@@ -415,6 +415,34 @@ describe('leaving', () => {
   });
 });
 
+test('everyone sees the last move, also when a new round has begun', () => {
+  let state = setup(3);
+  const [first, second, third] = [state.hand.turn, ...state.hand.players.map((each) => each.seat)];
+  expect(view(state).last).toBeNull();
+  state = act(state, { type: 'raise', to: 60 });
+  expect(view(state).last).toEqual({ seat: first, did: 'raise', bet: 60 });
+  state = act(state, { type: 'call' });
+  expect(view(state).last).toEqual({ seat: second, did: 'call', bet: 60 });
+  state = act(state, { type: 'call' });
+  expect(state.hand.street).toBe('flop');
+  expect(view(state).last).toEqual({ seat: third, did: 'call', bet: 60 });
+  state = expire(state);
+  expect(view(state).last).toEqual({ seat: second, did: 'check', bet: 0 });
+  state = status(state, first!, 'left');
+  expect(view(state).last).toEqual({ seat: first, did: 'left', bet: 0 });
+  state = foldAll(state);
+  expect(view(state).last).toMatchObject({ seat: third, did: 'fold' });
+  expect(view(expire(state)).last).toBeNull();
+
+  // It takes the full big blind to call, even if that player had less.
+  const { hand } = setup(3);
+  const players = hand.players.map((each) =>
+    each.did === 'blind' && each.bet === 20 ? { ...each, bet: 5, total: 5, stack: 0 } : each,
+  );
+  const short = act({ ...setup(3), hand: { ...hand, players } }, { type: 'call' });
+  expect(view(short).last).toEqual({ seat: hand.turn, did: 'call', bet: 20 });
+});
+
 test('only the player whose turn it is can act', () => {
   const state = setup();
   const other = state.hand.players[0]!.seat;

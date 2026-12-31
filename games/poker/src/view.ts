@@ -63,6 +63,14 @@ export interface PlayerView {
   category: Category | null;
 }
 
+/** The last thing that happened at the table. */
+export interface LastMove {
+  seat: SeatId;
+  did: Move['type'] | 'left';
+  /** What they then had bet in the round. */
+  bet: number;
+}
+
 /** What a player or spectator may know. */
 export interface View {
   /** "result" is the break after a hand. */
@@ -80,6 +88,8 @@ export interface View {
   board: number[];
   /** Without the bets of this round. Once the hand is over, what was won. */
   pots: Pot[];
+  /** Null at the start of a hand. */
+  last: LastMove | null;
   /** Null once the hand is over. */
   turn: SeatId | null;
   options: Options | null;
