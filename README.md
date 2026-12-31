@@ -27,6 +27,21 @@ Run from the repo root.
 | `pnpm lint` | Runs ESLint on every package |
 | `pnpm typecheck` | Type-checks every package |
 | `pnpm test` | Runs all unit tests |
+| `pnpm e2e` | Builds both apps and runs the browser tests (stop `pnpm dev` first) |
+
+### Browser tests
+
+Install the browser once with `pnpm --filter @hub/e2e exec playwright install chromium`.
+
+Import `test` from `e2e/players.ts` and call `openPlayers(n)` to get `n` separate players:
+
+```ts
+test('two players', async ({ openPlayers }) => {
+  const [alice, bob] = await openPlayers(2);
+});
+```
+
+When a test fails, its trace and screenshots are in `e2e/test-results`. In CI, download the `e2e-failures` artifact from the run.
 
 ## Layout
 
@@ -37,6 +52,7 @@ Run from the repo root.
 | `packages/protocol` | Types and constants shared by server and client |
 | `packages/game-sdk` | Types every game uses |
 | `games/registry` | The only place that lists games |
+| `e2e` | Browser tests with several players |
 | `tools/eslint` | The lint rule that keeps modules separate |
 
 `packages/*` and `games/*` are used directly as TypeScript source, so they have no build step.
