@@ -153,7 +153,9 @@ test('eight players on small phones', async ({ openPlayers }) => {
   await start(pages);
   const page = await onTurn(pages);
   // Some systems have fonts as wide as this one.
-  await page.addStyleTag({ content: 'body { font-family: Verdana, "DejaVu Sans" }' });
+  await page.locator('body').evaluate((body) => {
+    body.style.fontFamily = 'Verdana, "DejaVu Sans"';
+  });
   for (const width of PHONE_WIDTHS) {
     await page.setViewportSize({ width, height: 568 });
     const total = await page.locator('html').evaluate((html) => html.scrollWidth);

@@ -230,8 +230,13 @@ export function attachSockets(
     ...overrides,
   };
   const messageLimiter = limiterPerConnection(messageLimit);
+  const socketOf = new WeakMap<HubSocket['conn'], HubSocket>();
 
   io.on('connection', (socket) => {
+    // Our client never asks for a second socket, and Socket.IO would keep both.
+    if (socketOf.get(socket.conn)?.connected) return void socket.conn.close(true);
+    socketOf.set(socket.conn, socket);
+
     socket.data.address = addressOf(socket.request, clientIpHeader);
     socket.emit('version', { version });
     const limiter = messageLimiter(socket);
