@@ -44,7 +44,10 @@ e2e/              Playwright, multiple browser contexts
 Dependency rules, enforced by lint in CI:
 - `games/*` may import only `game-sdk` (and `game-testkit` in tests); never another game or an app.
 - `apps/*` reach games only through `games/registry`.
-- `./client` must not import `./server`.
+- Only a game's server code may import its server code, so neither `./client` nor files it shares with the server can pull it in. This includes `import type`: put shared types in a shared file.
+- `games/registry` may import games and `game-sdk`; `packages/*` never import games or apps.
+
+Inside a game, server code lives in `src/server/` (or `src/server.ts`) and client code in `src/client/`. The lint rule is `tools/eslint/module-boundaries.js`.
 
 ## 4. Game module contract
 
