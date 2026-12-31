@@ -101,11 +101,14 @@ Rules:
 LOBBY --host starts--> PLAYING --outcome--> RESULTS --rematch / change game--> LOBBY
 ```
 
-- Room code: 6 characters, no look-alikes; share link `#/r/<CODE>` (hash route, because Pages has no server-side routing). Join attempts are rate-limited.
+- Room code: 6 characters, no look-alikes; share link `#/r/<CODE>` (hash route, because Pages has no server-side routing). Creating and joining share one rate limit.
 - The host picks the game and settings, starts, and can kick. If the host is gone for 60 s, the longest-present online player becomes host.
 - Joining during a match means spectating until the next one.
 - Players stay in the room between games.
 - On disconnect a seat is held; the game's own deadlines decide what happens (e.g. poker checks or folds). Reconnecting restores the current view.
+- A room holds up to 16 players: the largest game plus spectators.
+- A player is in one room at a time.
+- Every change sends the whole room (code and players) to everyone in it.
 - Empty rooms are deleted after 10 minutes.
 
 ## 7. Message flow
@@ -118,7 +121,7 @@ client <- ack {ok | error}
 client <- view {matchId, version, view}      (older versions ignored)
 ```
 
-Every message is a zod schema in `packages/protocol`. A rejected one gets a typed error (`unknown_message`, `invalid_message`, `rate_limited` or `internal`) and the connection stays open. A connection is closed for a message over 16 KB, binary data or a flood of packets. Sockets are WebSocket only, and only from the origins in `ALLOWED_ORIGINS`.
+Every message is a zod schema in `packages/protocol`. A rejected one gets a typed error (such as `invalid_message`, `rate_limited` or `room_full`) and the connection stays open. A connection is closed for a message over 16 KB, binary data or a flood of packets. Sockets are WebSocket only, and only from the origins in `ALLOWED_ORIGINS`.
 
 Actions for one room are processed one at a time. An exception in a game ends that match with an error screen; the room and the server survive.
 

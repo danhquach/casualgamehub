@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { playerSchema, tokenSchema } from './player.ts';
+import { roomCodeSchema, roomSchema } from './room.ts';
 
 /**
  * Every message a client can send: `data` is what it sends, `reply` is what a
@@ -14,11 +15,24 @@ export const clientMessages = {
     data: z.strictObject({ token: z.string().nullable() }),
     reply: z.strictObject({ token: tokenSchema, me: playerSchema }),
   },
+  /** Makes a room and joins it. */
+  createRoom: { data: z.strictObject({}), reply: z.strictObject({ code: roomCodeSchema }) },
+  /** Joins a room, leaving the one the player was in. */
+  joinRoom: { data: z.strictObject({ code: roomCodeSchema }), reply: z.strictObject({}) },
+  leaveRoom: { data: z.strictObject({}), reply: z.strictObject({}) },
   ping: { data: z.strictObject({}), reply: z.strictObject({}) },
 } satisfies Record<string, { data: z.ZodType; reply: z.ZodType }>;
 
 export const errorSchema = z.strictObject({
-  code: z.enum(['unknown_message', 'invalid_message', 'rate_limited', 'internal']),
+  code: z.enum([
+    'unknown_message',
+    'invalid_message',
+    'rate_limited',
+    'internal',
+    'no_player',
+    'room_not_found',
+    'room_full',
+  ]),
   /** Fixed text for developers. Never contains anything the client sent. */
   message: z.string(),
 });
@@ -29,6 +43,8 @@ export const serverMessages = {
   rejected: errorSchema,
   /** The same player connected somewhere else. The server then closes this connection. */
   replaced: z.strictObject({}),
+  /** The whole room, sent to everyone in it on every change. A player who joins gets it too. */
+  room: roomSchema,
 } satisfies Record<string, z.ZodType>;
 
 export type ProtocolError = z.infer<typeof errorSchema>;

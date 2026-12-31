@@ -11,8 +11,10 @@ import {
   type ServerToClientEvents,
 } from '@hub/protocol';
 import { Server, type Socket } from 'socket.io';
+import { HubError } from './hub-error';
 import { Identities } from './identities';
 import { RateLimiter, type RateLimit } from './rate-limiter';
+import { Rooms } from './rooms';
 
 export type HubServer = Server<ClientToServerEvents, ServerToClientEvents>;
 export type HubSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -31,17 +33,53 @@ export interface SocketOptions {
   handlers?: Partial<Handlers>;
   /** Messages over this limit are rejected with `rate_limited`. */
   messageLimit?: RateLimit;
+  /** Creating and joining rooms over this limit is rejected with `rate_limited`, so codes cannot be guessed. */
+  roomLimit?: RateLimit;
   /** A connection over this limit is closed. Counts every packet, including ones that never become a message. */
   packetLimit?: RateLimit;
 }
 
 export const MAX_PAYLOAD_BYTES = 16 * 1024;
 
-function createHandlers(): Handlers {
+function createHandlers(roomLimit: RateLimit): Handlers {
   const identities = new Identities();
+  const rooms = new Rooms();
+  const roomLimiter = limiterPerConnection(roomLimit);
+
+  function playerOf(socket: HubSocket) {
+    const player = identities.playerOf(socket);
+    if (!player) throw new HubError('no_player');
+    return player;
+  }
+
   return {
     hello: (socket, { token }) => identities.hello(socket, token),
+    createRoom: (socket) => {
+      const player = playerOf(socket);
+      if (!roomLimiter(socket).take()) throw new HubError('rate_limited');
+      return { code: rooms.create(socket, player) };
+    },
+    joinRoom: (socket, { code }) => {
+      const player = playerOf(socket);
+      if (!roomLimiter(socket).take()) throw new HubError('rate_limited');
+      rooms.join(socket, player, code);
+      return {};
+    },
+    leaveRoom: (socket) => {
+      rooms.leave(socket);
+      return {};
+    },
     ping: () => ({}),
+  };
+}
+
+/** Per connection, not per socket: a client can leave and rejoin on the same connection. */
+function limiterPerConnection(limit: RateLimit): (socket: HubSocket) => RateLimiter {
+  const limiters = new WeakMap<HubSocket['conn'], RateLimiter>();
+  return ({ conn }) => {
+    const limiter = limiters.get(conn) ?? new RateLimiter(limit);
+    limiters.set(conn, limiter);
+    return limiter;
   };
 }
 
@@ -50,6 +88,9 @@ const errorText: Record<ErrorCode, string> = {
   invalid_message: 'Message data is not valid',
   rate_limited: 'Too many messages, slow down',
   internal: 'Something went wrong on the server',
+  no_player: 'Say hello first',
+  room_not_found: 'No such room',
+  room_full: 'The room is full',
 };
 
 export function attachSockets(
@@ -58,6 +99,7 @@ export function attachSockets(
     allowedOrigins,
     handlers: overrides,
     messageLimit = { burst: 20, perSecond: 10 },
+    roomLimit = { burst: 10, perSecond: 0.5 },
     packetLimit = { burst: 100, perSecond: 50 },
   }: SocketOptions,
 ): HubServer {
@@ -89,14 +131,11 @@ export function attachSockets(
     });
   });
 
-  const handlers = { ...createHandlers(), ...overrides };
-
-  // Per connection, not per socket: a client can leave and rejoin on the same connection.
-  const messageLimiters = new WeakMap<object, RateLimiter>();
+  const handlers = { ...createHandlers(roomLimit), ...overrides };
+  const messageLimiter = limiterPerConnection(messageLimit);
 
   io.on('connection', (socket) => {
-    const limiter = messageLimiters.get(socket.conn) ?? new RateLimiter(messageLimit);
-    messageLimiters.set(socket.conn, limiter);
+    const limiter = messageLimiter(socket);
     // Handles every message itself and never calls next(), so nothing reaches
     // socket.on() listeners without passing these checks.
     socket.use((packet: unknown[]) => {
@@ -121,6 +160,7 @@ export function attachSockets(
       run(handlers, socket, name, parsed.data).then(
         (data) => ack?.({ ok: true, data }),
         (error: unknown) => {
+          if (error instanceof HubError) return reject(error.code);
           console.error(`Handler for "${name}" failed:`, error);
           reject('internal');
         },

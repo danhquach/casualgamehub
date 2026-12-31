@@ -1,9 +1,10 @@
+import { EventEmitter } from 'node:events';
 import type { AddressInfo } from 'node:net';
-import type { ClientToServerEvents, ServerToClientEvents } from '@hub/protocol';
+import type { ClientReply, ClientToServerEvents, ServerToClientEvents } from '@hub/protocol';
 import { io as connect, type Socket } from 'socket.io-client';
 import { afterEach } from 'vitest';
 import { createApp } from './app';
-import { attachSockets, type HubServer, type SocketOptions } from './sockets';
+import { attachSockets, type HubServer, type HubSocket, type SocketOptions } from './sockets';
 
 /** Real servers and clients for tests. Everything is closed after each test. */
 
@@ -35,6 +36,21 @@ export function open(url: string, origin: string | null = ORIGIN, transport = 'w
   });
   cleanup.push(() => client.disconnect());
   return client;
+}
+
+export async function hello(client: Client, token: string | null): Promise<ClientReply<'hello'>> {
+  const ack = await client.timeout(2000).emitWithAck('hello', { token });
+  if (!ack.ok) throw new Error(ack.error.code);
+  return ack.data;
+}
+
+/** Just enough of a server socket to test a class without a network. */
+export function fakeSocket(): HubSocket {
+  const socket = Object.assign(new EventEmitter(), {
+    conn: {},
+    disconnect: () => socket.emit('disconnect'),
+  });
+  return socket as unknown as HubSocket;
 }
 
 export function disconnected(client: Client): Promise<string> {

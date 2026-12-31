@@ -39,6 +39,12 @@ export class Identities {
     return { token: identity.token, me: identity.player };
   }
 
+  /** The player this connection is, once it has said hello. */
+  playerOf(socket: HubSocket): Player | undefined {
+    const identity = this.byToken.get(this.tokenOf.get(socket.conn) ?? '');
+    return identity?.socket === socket ? identity.player : undefined;
+  }
+
   private create(): Identity {
     const token = randomBytes(16).toString('base64url');
     const identity = { token, player: randomPlayer(), socket: null };
