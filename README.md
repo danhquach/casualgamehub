@@ -16,6 +16,13 @@ pnpm dev
 
 Open http://localhost:5173. The game server runs on port 3001.
 
+The server reads two environment variables:
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `PORT` | Port to listen on | `3001` |
+| `ALLOWED_ORIGINS` | Sites that may connect, separated by commas, such as `https://example.com` | `http://localhost:5173,http://localhost:4173` |
+
 ## Scripts
 
 Run from the repo root.
@@ -49,7 +56,7 @@ When a test fails, its trace and screenshots are in `e2e/test-results`. In CI, d
 |---|---|
 | `apps/server` | Game server |
 | `apps/web` | Web client |
-| `packages/protocol` | Types and constants shared by server and client |
+| `packages/protocol` | Message schemas, types and constants shared by server and client |
 | `packages/game-sdk` | Types every game uses |
 | `games/registry` | The only place that lists games |
 | `e2e` | Browser tests with several players |
