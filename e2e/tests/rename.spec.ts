@@ -13,7 +13,7 @@ const myName = (page: Page) => page.getByText(/^You are /).locator('strong');
 
 test('everyone in the room sees a new name, and it survives a reload', async ({ openPlayers }) => {
   const [alice, bob] = await openPlayers(2);
-  await alice.goto('/');
+  await alice.goto('./');
   await rename(alice, '  Sam ');
   await expect(myName(alice)).toHaveText('Sam');
 
@@ -33,7 +33,7 @@ test('everyone in the room sees a new name, and it survives a reload', async ({ 
 
 test('HTML in a name is shown as text', async ({ openPlayers }) => {
   const [alice, bob] = await openPlayers(2);
-  await alice.goto('/');
+  await alice.goto('./');
   await alice.getByRole('button', { name: 'Create a room' }).click();
   await expect(names(alice)).toHaveCount(1);
   await bob.goto(alice.url());
@@ -51,7 +51,7 @@ test('a name that is too short is refused, and cancel keeps the old one', async 
   openPlayers,
 }) => {
   const [page] = await openPlayers(1);
-  await page.goto('/');
+  await page.goto('./');
   const before = await myName(page).innerText();
   await rename(page, ' J ');
   await expect(page.getByRole('alert')).toHaveText('A name has 2 to 20 characters.');

@@ -1,0 +1,20 @@
+# The game server on Render. Set up as described in README.md, "Deployment".
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+services:
+  - type: web
+    name: casualgamehub
+    runtime: node
+    plan: free
+    region: virginia
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @hub/server build
+    startCommand: node apps/server/dist/main.js
+    healthCheckPath: /healthz
+    # The deploy job in .github/workflows/ci.yml starts a deploy once every check has passed.
+    # "checksPass" would wait for that job, which waits for Render.
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://danhquach.github.io,http://localhost:5173
+      # Render is behind Cloudflare, which sets this header itself and refuses requests that bring one.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip

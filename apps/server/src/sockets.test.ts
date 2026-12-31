@@ -1,8 +1,8 @@
 import { errorSchema, type Ack, type ErrorCode } from '@hub/protocol';
 import type { Socket } from 'socket.io-client';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { MAX_PAYLOAD_BYTES } from './sockets';
-import { disconnected, open, ORIGIN, startServer, type Client } from './test-server';
+import { disconnected, hello, open, ORIGIN, startServer, type Client } from './test-server';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -230,4 +230,79 @@ test.each([
 
 test('refuses long polling', async () => {
   expect(await connectError(open((await startServer()).url, ORIGIN, 'polling'))).toBeTruthy();
+});
+
+test('tells every client its version first', async () => {
+  const { url } = await startServer({ version: 'abc123' });
+  const client = open(url);
+  const first = await new Promise((resolve) =>
+    (client as Socket).onAny((...message) => resolve(message)),
+  );
+  expect(first).toEqual(['version', { version: 'abc123' }]);
+});
+
+describe('limits per address', () => {
+  const HEADER = 'cf-connecting-ip';
+  const NO_LIMIT = { burst: 1000, perSecond: 1000 };
+  const LIMITS = { total: 100, perAddress: 100, connects: NO_LIMIT, rooms: NO_LIMIT };
+  const from = (url: string, address: string) =>
+    open(url, ORIGIN, 'websocket', { [HEADER]: address });
+  const connected = (client: Client) =>
+    new Promise<boolean>((resolve) => {
+      client.once('connect', () => resolve(true));
+      client.once('connect_error', () => resolve(false));
+    });
+
+  test('caps open connections, and a closed one makes room', async () => {
+    const { url } = await startServer({
+      clientIpHeader: HEADER,
+      addressLimits: { ...LIMITS, perAddress: 2 },
+    });
+    const first = from(url, '192.0.2.1');
+    expect(await connected(first)).toBe(true);
+    expect(await connected(from(url, '192.0.2.1'))).toBe(true);
+    expect(await connected(from(url, '192.0.2.1'))).toBe(false);
+    expect(await connected(from(url, '192.0.2.2'))).toBe(true);
+
+    first.disconnect();
+    await vi.waitFor(async () => expect(await connected(from(url, '192.0.2.1'))).toBe(true));
+  });
+
+  test('a made-up header does not help when there is no proxy', async () => {
+    const { url } = await startServer({ addressLimits: { ...LIMITS, perAddress: 1 } });
+    expect(await connected(from(url, '192.0.2.1'))).toBe(true);
+    expect(await connected(from(url, '192.0.2.2'))).toBe(false);
+  });
+
+  test('refused origins do not use up the limit', async () => {
+    const { url } = await startServer({ addressLimits: { ...LIMITS, perAddress: 1 } });
+    for (let i = 0; i < 3; i++) {
+      expect(await connected(open(url, 'https://evil.example'))).toBe(false);
+    }
+    expect(await connected(open(url))).toBe(true);
+  });
+
+  test('connecting again does not allow more guesses at room codes', async () => {
+    const { url } = await startServer({
+      addressLimits: { ...LIMITS, rooms: { burst: 2, perSecond: 0.001 } },
+    });
+    const guess = async () => {
+      const client = open(url);
+      await hello(client, null);
+      const ack = await client.emitWithAck('joinRoom', { code: 'BCDFGH' });
+      client.disconnect();
+      return ack.ok || ack.error.code;
+    };
+    expect([await guess(), await guess(), await guess()]).toEqual([
+      'room_not_found',
+      'room_not_found',
+      'rate_limited',
+    ]);
+  });
+
+  test('can be off', async () => {
+    const { url } = await startServer({ addressLimits: null });
+    const all = await Promise.all(Array.from({ length: 50 }, () => connected(open(url))));
+    expect(all).not.toContain(false);
+  });
 });

@@ -5,7 +5,7 @@ const players = (page: Page) => page.getByRole('list', { name: 'Players' }).getB
 
 test('the host removes a player, and leaving hands the room over', async ({ openPlayers }) => {
   const [alice, bob, carol] = await openPlayers(3);
-  await alice.goto('/');
+  await alice.goto('./');
   await alice.getByRole('button', { name: 'Create a room' }).click();
   await expect(players(alice)).toContainText(['host']);
   await bob.goto(alice.url());

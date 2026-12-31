@@ -18,8 +18,8 @@ afterEach(async () => {
 export async function startServer(
   options: Partial<SocketOptions> = {},
 ): Promise<{ url: string; io: HubServer }> {
-  const app = createApp();
-  const io = attachSockets(app, { allowedOrigins: [ORIGIN], ...options });
+  const app = createApp('test');
+  const io = attachSockets(app, { allowedOrigins: [ORIGIN], version: 'test', ...options });
   await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
   cleanup.push(() => io.close());
   return { url: `http://127.0.0.1:${(app.address() as AddressInfo).port}`, io };
@@ -27,10 +27,15 @@ export async function startServer(
 
 export type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
-export function open(url: string, origin: string | null = ORIGIN, transport = 'websocket'): Client {
+export function open(
+  url: string,
+  origin: string | null = ORIGIN,
+  transport = 'websocket',
+  headers: Record<string, string> = {},
+): Client {
   const client: Client = connect(url, {
     transports: [transport],
-    extraHeaders: origin === null ? {} : { origin },
+    extraHeaders: origin === null ? headers : { origin, ...headers },
     forceNew: true,
     reconnection: false,
   });
@@ -45,9 +50,10 @@ export async function hello(client: Client, token: string | null): Promise<Clien
 }
 
 /** Just enough of a server socket to test a class without a network. */
-export function fakeSocket(): HubSocket {
+export function fakeSocket(address = '192.0.2.1'): HubSocket {
   const socket = Object.assign(new EventEmitter(), {
     conn: {},
+    data: { address },
     disconnect: () => socket.emit('disconnect'),
   });
   return socket as unknown as HubSocket;

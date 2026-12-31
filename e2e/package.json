@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "e2e": "playwright test",
+    "live": "playwright test --config live.config.ts",
     "typecheck": "tsc"
   },
   "dependencies": {

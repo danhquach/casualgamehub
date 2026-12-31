@@ -71,3 +71,109 @@ jobs:
       - name: Every job passed
         if: needs.build.result != 'success' || needs.e2e.result != 'success'
         run: exit 1
+
+  # Deploys the commit of this run, so running all jobs of an older run again is a rollback.
+  # Skipped until the repository variable SERVER_URL is set (README, "Deployment").
+  server:
+    name: Deploy server, build client
+    needs: check
+    if: github.event_name == 'push' && vars.SERVER_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      artifact: ${{ steps.names.outputs.artifact }}
+    env:
+      SERVER_URL: ${{ vars.SERVER_URL }}
+    steps:
+      - name: Start the deploy on Render
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        # The address has a secret in it, so errors must not show it.
+        run: |
+          curl -fsS -o /dev/null -X POST "$HOOK&ref=$GITHUB_SHA" 2>/dev/null ||
+            { echo '::error::Render refused the deploy. Check the secret RENDER_DEPLOY_HOOK.'; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @hub/web build
+        env:
+          VITE_SERVER_URL: ${{ vars.SERVER_URL }}
+          VITE_VERSION: ${{ github.sha }}
+      # A new name for every attempt: running the jobs again keeps the old artifact.
+      - id: names
+        run: echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: ${{ steps.names.outputs.artifact }}
+          path: apps/web/dist
+      # The client comes last: until then, players keep the page that fits the running server.
+      - name: Wait until the server runs this commit
+        run: |
+          for _ in $(seq 100); do
+            if curl -fsS --max-time 60 "$SERVER_URL/healthz" 2>/dev/null | grep -qF "\"$GITHUB_SHA\""; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo '::error::The server does not run this commit. See the deploy log on Render.'
+          exit 1
+
+  client:
+    name: Deploy client
+    needs: server
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    outputs:
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.server.outputs.artifact }}
+
+  live:
+    name: Check the live site
+    needs: client
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @hub/e2e exec playwright install --with-deps chromium
+      - run: pnpm --filter @hub/e2e live
+        env:
+          LIVE_URL: ${{ needs.client.outputs.url }}
+      # The limits per address rely on this. Render does not document it.
+      - name: Check that a made-up client address is refused
+        env:
+          SERVER_URL: ${{ vars.SERVER_URL }}
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' -H 'CF-Connecting-IP: 192.0.2.1' "$SERVER_URL/healthz")
+          test "$status" = 403 || { echo "::error::Expected 403 for a made-up address, got $status"; exit 1; }
+      - name: Upload the trace if this failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: live-failure-${{ github.run_attempt }}
+          path: e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 7

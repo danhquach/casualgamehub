@@ -125,6 +125,10 @@ client <- view {matchId, version, view}      (older versions ignored)
 
 Every message is a zod schema in `packages/protocol`. A rejected one gets a typed error (such as `invalid_message`, `rate_limited` or `room_full`) and the connection stays open. A connection is closed for a message over 16 KB, binary data or a flood of packets. Sockets are WebSocket only, and only from the origins in `ALLOWED_ORIGINS`.
 
+Limits per IP address hold across connections: 40 open at once, one new connection every 5 seconds after the first 100, and one room created or joined per second after the first 60. All players together can have 500 connections. For IPv6, an address is the /64 network, and the /48 around it gets three times these limits. A room keeps at most 8 places for offline players from one network (IPv4 address or IPv6 /48); past that, the one offline longest is given up.
+
+The server first sends its version, the commit it was built from. A page built from another commit stops there and asks the player to refresh.
+
 Actions for one room are processed one at a time. An exception in a game ends that match with an error screen; the room and the server survive.
 
 ## 8. Games

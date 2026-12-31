@@ -10,14 +10,31 @@ import {
   type ErrorCode,
   type ServerToClientEvents,
 } from '@hub/protocol';
-import { Server, type Socket } from 'socket.io';
+import { Server, type DefaultEventsMap, type Socket } from 'socket.io';
+import { addressOf } from './address';
+import { ADDRESS_LIMITS, AddressLimits, type AddressLimitOptions } from './address-limits';
 import { HubError } from './hub-error';
 import { Identities } from './identities';
 import { RateLimiter, type RateLimit } from './rate-limiter';
 import { Rooms } from './rooms';
 
-export type HubServer = Server<ClientToServerEvents, ServerToClientEvents>;
-export type HubSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
+interface SocketData {
+  /** From `addressOf`. */
+  address: string;
+}
+
+export type HubServer = Server<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  DefaultEventsMap,
+  SocketData
+>;
+export type HubSocket = Socket<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  DefaultEventsMap,
+  SocketData
+>;
 
 /** One function per client message. Data is already validated; the return value is the reply. */
 export type Handlers = {
@@ -29,6 +46,12 @@ export type Handlers = {
 
 export interface SocketOptions {
   allowedOrigins: readonly string[];
+  /** Told to every client, so an outdated page can ask the player to refresh. */
+  version: string;
+  /** See `Config`. */
+  clientIpHeader?: string;
+  /** Null for no limits per address. */
+  addressLimits?: AddressLimitOptions | null;
   /** Replaces some of the handlers, for tests. */
   handlers?: Partial<Handlers>;
   /** Messages over this limit are rejected with `rate_limited`. */
@@ -43,11 +66,21 @@ export interface SocketOptions {
 
 export const MAX_PAYLOAD_BYTES = 16 * 1024;
 
-function createHandlers(roomLimit: RateLimit, renameLimit: RateLimit): Handlers {
+function createHandlers(
+  roomLimit: RateLimit,
+  renameLimit: RateLimit,
+  addresses: AddressLimits | null,
+): Handlers {
   const identities = new Identities();
   const rooms = new Rooms();
   const roomLimiter = limiterPerConnection(roomLimit);
   const renameLimiter = limiterPerConnection(renameLimit);
+
+  function limitRooms(socket: HubSocket) {
+    const allowed =
+      roomLimiter(socket).take() && (addresses?.takeRoom(socket.data.address) ?? true);
+    if (!allowed) throw new HubError('rate_limited');
+  }
 
   return {
     hello: (socket, { token }) => identities.hello(socket, token),
@@ -59,12 +92,12 @@ function createHandlers(roomLimit: RateLimit, renameLimit: RateLimit): Handlers 
     },
     createRoom: (socket) => {
       const player = identities.playerOf(socket);
-      if (!roomLimiter(socket).take()) throw new HubError('rate_limited');
+      limitRooms(socket);
       return { code: rooms.create(socket, player) };
     },
     joinRoom: (socket, { code }) => {
       const player = identities.playerOf(socket);
-      if (!roomLimiter(socket).take()) throw new HubError('rate_limited');
+      limitRooms(socket);
       rooms.join(socket, player, code);
       return {};
     },
@@ -106,6 +139,9 @@ export function attachSockets(
   http: HttpServer,
   {
     allowedOrigins,
+    version,
+    clientIpHeader,
+    addressLimits = ADDRESS_LIMITS,
     handlers: overrides,
     messageLimit = { burst: 20, perSecond: 10 },
     roomLimit = { burst: 10, perSecond: 0.5 },
@@ -113,6 +149,7 @@ export function attachSockets(
     packetLimit = { burst: 100, perSecond: 50 },
   }: SocketOptions,
 ): HubServer {
+  const addresses = addressLimits && new AddressLimits(addressLimits);
   const io: HubServer = new Server(http, {
     path: SOCKET_PATH,
     serveClient: false,
@@ -125,7 +162,13 @@ export function attachSockets(
     // Browsers do not apply CORS to WebSockets, so the origin is checked here.
     allowRequest: (req, callback) => {
       const { origin } = req.headers;
-      callback(null, origin !== undefined && allowedOrigins.includes(origin));
+      if (origin === undefined || !allowedOrigins.includes(origin)) return callback(null, false);
+      if (addresses) {
+        const address = addressOf(req, clientIpHeader);
+        if (!addresses.connect(address)) return callback(null, false);
+        req.socket.once('close', () => addresses.disconnect(address));
+      }
+      callback(null, true);
     },
   });
 
@@ -144,10 +187,12 @@ export function attachSockets(
     });
   });
 
-  const handlers = { ...createHandlers(roomLimit, renameLimit), ...overrides };
+  const handlers = { ...createHandlers(roomLimit, renameLimit, addresses), ...overrides };
   const messageLimiter = limiterPerConnection(messageLimit);
 
   io.on('connection', (socket) => {
+    socket.data.address = addressOf(socket.request, clientIpHeader);
+    socket.emit('version', { version });
     const limiter = messageLimiter(socket);
     // Handles every message itself and never calls next(), so nothing reaches
     // socket.on() listeners without passing these checks.

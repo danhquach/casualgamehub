@@ -1,16 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { ConnectionStatus } from './ConnectionStatus';
 import { Home } from './Home';
 import { connectToHub, type Hub, type HubState } from './hub';
 import { Me } from './Me';
 import { openRoom, useRoomCode } from './room-route';
 import { RoomPage } from './RoomPage';
-
-const statusText = {
-  connecting: 'Connecting to the server…',
-  offline: 'The server cannot be reached. Trying again…',
-  online: 'Server: online',
-  reconnecting: 'Connection lost. Reconnecting…',
-};
 
 export function App() {
   const [state, setState] = useState<HubState>({ status: 'connecting' });
@@ -45,15 +39,30 @@ export function App() {
     );
   }
 
+  if (state.status === 'outdated') {
+    return (
+      <main>
+        <h1>Casual Game Hub</h1>
+        <div className="card">
+          <p role="status">
+            There is a new version. Refresh the page to go on. If you still see this afterwards, wait
+            a minute and refresh again.
+          </p>
+          <button type="button" className="main" onClick={() => location.reload()}>
+            Refresh
+          </button>
+        </div>
+      </main>
+    );
+  }
+
   // The latest room can be one the player is just leaving.
   const room = 'room' in state && state.room?.code === code ? state.room : null;
 
   return (
     <main>
       <h1>Casual Game Hub</h1>
-      <p role="status" className="muted">
-        {statusText[state.status]}
-      </p>
+      <ConnectionStatus key={state.status} status={state.status} />
       {'me' in state && (
         // Disables everything in it, and keeps text the player is typing.
         <fieldset disabled={state.status === 'reconnecting'}>

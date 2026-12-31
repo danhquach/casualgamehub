@@ -52,6 +52,11 @@ export const errorSchema = z.strictObject({
 
 /** Every message the server can send that is not an acknowledgement. */
 export const serverMessages = {
+  /**
+   * The first message on every connection. A client of another version must not send or read
+   * anything else, so never change this one. Other keys are allowed for that reason.
+   */
+  version: z.object({ version: z.string() }),
   /** Sent instead of an acknowledgement when a rejected message did not ask for one. */
   rejected: errorSchema,
   /** The same player connected somewhere else. The server then closes this connection. */

@@ -38,7 +38,7 @@ test('two players join by the copied link, one renames, the other sees it', asyn
 }) => {
   const [host, alice, bob] = await openPlayers(3);
   await host.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await host.goto('/');
+  await host.goto('./');
   await host.getByRole('button', { name: 'Create a room' }).click();
   await host.getByRole('button', { name: 'Copy link' }).click();
   await expect(host.getByText('Link copied.')).toBeVisible();
@@ -62,7 +62,7 @@ test('without access to the clipboard, the link is selected to copy by hand', as
   await page.addInitScript(() =>
     Object.defineProperty(navigator, 'clipboard', { value: undefined }),
   );
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('button', { name: 'Create a room' }).click();
   await page.getByRole('button', { name: 'Copy link' }).click();
   await expect(page.getByText('Copy the selected link yourself.')).toBeVisible();
@@ -73,7 +73,7 @@ test('without access to the clipboard, the link is selected to copy by hand', as
 
 test('everything works with only a keyboard', async ({ openPlayers }) => {
   const [alice, bob] = await openPlayers(2);
-  await alice.goto('/');
+  await alice.goto('./');
   await expect(alice.getByRole('status')).toHaveText('Server: online');
   await alice.keyboard.press('Tab');
   await expect(alice.getByRole('button', { name: 'Change name' })).toBeFocused();
@@ -89,7 +89,7 @@ test('everything works with only a keyboard', async ({ openPlayers }) => {
   await expect(title).toBeFocused();
   const code = (await title.innerText()).replace('Room ', '');
 
-  await bob.goto('/');
+  await bob.goto('./');
   await tabTo(bob, 'Room code');
   await bob.keyboard.type(code);
   await bob.keyboard.press('Enter');
@@ -115,7 +115,7 @@ test('every screen fits a small phone, also with the longest names', async ({ op
   const [alice, bob] = await openPlayers(2);
   for (const page of [alice, bob]) {
     await page.setViewportSize(PHONE);
-    await page.goto('/');
+    await page.goto('./');
     await expectToFit(page);
     await page.getByRole('button', { name: 'Change name' }).click();
     await page.getByLabel('Your name').fill('W'.repeat(20));
@@ -130,7 +130,7 @@ test('every screen fits a small phone, also with the longest names', async ({ op
   await expect(players(alice)).toHaveCount(2);
   for (const page of [alice, bob]) await expectToFit(page);
 
-  await bob.goto('/#/r/BCDFGH');
+  await bob.goto('./#/r/BCDFGH');
   await expect(bob.getByRole('alert')).toBeVisible();
   await expectToFit(bob);
 });

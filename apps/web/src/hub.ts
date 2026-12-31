@@ -1,5 +1,6 @@
 import {
   clientMessages,
+  DEV_VERSION,
   roomCodeSchema,
   serverMessages,
   SOCKET_PATH,
@@ -17,9 +18,14 @@ import { io, type Socket } from 'socket.io-client';
 import { claimPlayer, ownsPlayer } from './active-tab';
 import { loadToken, saveToken } from './token';
 
+/** Set for a deployed page. Without them, the server is at the same address as the page. */
+const { VITE_SERVER_URL: serverUrl = '/', VITE_VERSION: version = DEV_VERSION } = import.meta.env;
+
 export type HubState =
-  /** Not connected yet. Offline means that a try has failed; it keeps trying. */
-  | { status: 'connecting' | 'offline' }
+  /** Not connected yet. Keeps trying. */
+  | { status: 'connecting' }
+  /** The server is another version than this page, which must be loaded again. */
+  | { status: 'outdated' }
   /** This player is now in another tab. */
   | { status: 'replaced' }
   | {
@@ -54,7 +60,9 @@ class RequestError extends Error {
 
 export function connectToHub(onChange: (state: HubState) => void): Hub {
   claimPlayer();
-  const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({
+  const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(serverUrl, {
+    // For each try. A server that wakes up may leave the first ones without an answer.
+    timeout: 10_000,
     path: SOCKET_PATH,
     transports: ['websocket'],
   });
@@ -91,17 +99,17 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     return clientMessages[name].reply.parse(ack.data) as ClientReply<M>;
   }
 
-  function stop() {
-    // Without this, a lost connection would reconnect and take the player back.
+  /** Also keeps Socket.IO from connecting again, which would take the player back. */
+  function stop(status: 'replaced' | 'outdated') {
     socket.disconnect();
-    set({ status: 'replaced' });
+    set({ status });
   }
 
   async function sayHello() {
-    if (!ownsPlayer()) return stop();
+    if (!ownsPlayer()) return stop('replaced');
     const { token, me } = await request('hello', { token: loadToken() });
     // A newer tab opened meanwhile. Its token must not be overwritten.
-    if (!ownsPlayer()) return stop();
+    if (!ownsPlayer()) return stop('replaced');
     saveToken(token);
     // Shown until the server sends the room again.
     const room = 'room' in state ? state.room : null;
@@ -148,7 +156,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
   }
 
   function disconnected() {
-    set('me' in state ? { ...state, status: 'reconnecting' } : { status: 'offline' });
+    set('me' in state ? { ...state, status: 'reconnecting' } : { status: 'connecting' });
   }
 
   socket.on('connect', () => {
@@ -156,7 +164,10 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
   });
   socket.on('connect_error', disconnected);
   socket.on('disconnect', disconnected);
-  socket.on('replaced', stop);
+  socket.on('version', (data) => {
+    if (data.version !== version) stop('outdated');
+  });
+  socket.on('replaced', () => stop('replaced'));
   socket.on('room', (data) => {
     const room = serverMessages.room.safeParse(data);
     if (room.success) update({ room: room.data });
