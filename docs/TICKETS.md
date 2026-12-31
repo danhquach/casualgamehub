@@ -103,7 +103,7 @@ Size: L | Labels: server, hub | Depends on: T-06
 Private rooms by code or link.
 
 - [ ] Creating a room returns a 6-character code without look-alike characters
-- [ ] Joining works by code (any case) and by `/r/<CODE>`
+- [ ] Joining works by code (any case) and by `#/r/<CODE>`
 - [ ] Unknown and full rooms show a clear message
 - [ ] Join attempts are rate-limited
 - [ ] Everyone sees joins and leaves live
@@ -148,8 +148,9 @@ Size: M | Labels: infra | Depends on: T-02, T-11
 
 Friends can actually open it.
 
-- [ ] One container serves both web and sockets over HTTPS/WSS
-- [ ] Merge to main deploys automatically once CI passes
+- [ ] The web client is served from GitHub Pages and works under the `/casualgamehub/` base path, including room links and reload
+- [ ] The game server runs on a separate always-on host over WSS (host to be chosen) and accepts only the Pages origin and local development
+- [ ] Merge to main deploys client and server automatically once CI passes; a version mismatch prompts players to refresh
 - [ ] A post-deploy smoke test creates and joins a room
 - [ ] Rollback steps are documented and tried once
 
@@ -328,10 +329,10 @@ A table for 2-8 players.
 
 Size: S | Labels: game:match3-battle, design | Depends on: T-19
 
-Settle the battle rules, which are not defined yet.
+Settle the rules of a real-time battle. The owner will supply details when this milestone starts.
 
 - [ ] Defines board size, gem types, damage, combos, attacks and win condition
-- [ ] Decides simultaneous play or turns (proposal: simultaneous, each on their own 8x8 board, matches damage the opponent)
+- [ ] Play is real time: both players act at once, no turns (starting proposal: each on their own 8x8 board, matches damage the opponent)
 - [ ] Defines match length and tie handling
 - [ ] Approved by the owner before engine work starts
 

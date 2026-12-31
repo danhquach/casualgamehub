@@ -20,6 +20,7 @@ A browser hub where friends open a link, get a random name they can change, and 
 | D5 | Room state in memory, single server process | Simplest thing that works for friend groups | Redis/Postgres now. **Cost: a deploy or crash ends live games** |
 | D6 | Send the full per-player view on every change | Views are a few KB; no diff bugs | Delta sync |
 | D7 | Modules are built in at compile time | Type-safe, simple to test | Runtime plugins: would need sandboxing |
+| D8 | Web client on GitHub Pages; game server on a separate WebSocket host (**host to be chosen**) | Pages is free and already with the repo, but serves static files only and cannot run the server | Pages alone with one player's browser acting as server: that player could read all secrets, and closing their tab ends the game |
 
 ## 3. Layout
 
@@ -95,7 +96,7 @@ Rules:
 LOBBY --host starts--> PLAYING --outcome--> RESULTS --rematch / change game--> LOBBY
 ```
 
-- Room code: 6 characters, no look-alikes; share link `/r/<CODE>`. Join attempts are rate-limited.
+- Room code: 6 characters, no look-alikes; share link `#/r/<CODE>` (hash route, because Pages has no server-side routing). Join attempts are rate-limited.
 - The host picks the game and settings, starts, and can kick. If the host is gone for 60 s, the longest-present online player becomes host.
 - Joining during a match means spectating until the next one.
 - Players stay in the room between games.
@@ -121,7 +122,7 @@ Actions for one room are processed one at a time. An exception in a game ends th
 | Sea Battle (battleship-style) | 2 | Opponent's fleet | The contract, with the simplest rules |
 | Word Spies (codenames-style) | 4-10 | Key card (spymasters only) | Teams and roles |
 | Poker (no-limit hold'em, play chips) | 2-8 | Hole cards, deck | Timers, disconnects, complex rules |
-| Match-3 Battle | 2 | Upcoming gems | Real-time play and animation |
+| Match-3 Battle | 2 | Upcoming gems | Real-time play and animation (detailed rules to come from the owner) |
 
 Naming: "Battleship" and "Codenames" are commercial product names and this repo is public, so the plan uses original names, art and word lists.
 
