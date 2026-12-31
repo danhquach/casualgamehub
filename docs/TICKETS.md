@@ -1,6 +1,6 @@
-# Ticket draft
+# Tickets
 
-Status: DRAFT, nothing filed. `T-xx` ids become GitHub issue numbers on filing. Size: S / M / L (relative).
+Status: filed as GitHub issues, which are the source of truth from here on. Size: S / M / L (relative).
 Definition of done for every ticket: acceptance criteria covered by automated tests where possible, CI green.
 
 | Milestone | Outcome | Tickets |
@@ -17,7 +17,7 @@ Order: M0 → M1 → M2. After M2, M3, M4 and M5 are independent and can run in 
 
 ## M0 Foundation
 
-### T-01 Scaffold the pnpm TypeScript monorepo
+### #1 Scaffold the pnpm TypeScript monorepo
 
 Size: M | Labels: infra | Depends on: none
 
@@ -28,9 +28,9 @@ Create the workspace layout from ARCHITECTURE section 3.
 - [ ] TypeScript strict mode is on; Node version is pinned
 - [ ] README covers setup and scripts
 
-### T-02 Add CI pipeline
+### #2 Add CI pipeline
 
-Size: S | Labels: infra, testing | Depends on: T-01
+Size: S | Labels: infra, testing | Depends on: #1
 
 Every PR is checked automatically.
 
@@ -38,9 +38,9 @@ Every PR is checked automatically.
 - [ ] A failing step fails the run
 - [ ] Main branch protection requires the check
 
-### T-03 Enforce module boundaries with lint
+### #3 Enforce module boundaries with lint
 
-Size: S | Labels: infra, game-sdk | Depends on: T-01, T-02
+Size: S | Labels: infra, game-sdk | Depends on: #1, #2
 
 Keep games separate by rule, not by habit.
 
@@ -49,9 +49,9 @@ Keep games separate by rule, not by habit.
 - [ ] A game's `./client` importing its `./server` fails lint
 - [ ] Each rule is proven by a failing fixture
 
-### T-04 Set up the Playwright multi-player E2E harness
+### #4 Set up the Playwright multi-player E2E harness
 
-Size: M | Labels: testing | Depends on: T-02
+Size: M | Labels: testing | Depends on: #2
 
 Drive several players in one test.
 
@@ -61,9 +61,9 @@ Drive several players in one test.
 
 ## M1 Hub
 
-### T-05 Socket server and shared protocol package
+### #5 Socket server and shared protocol package
 
-Size: M | Labels: server | Depends on: T-01
+Size: M | Labels: server | Depends on: #1
 
 Typed, validated messaging between client and server.
 
@@ -72,9 +72,9 @@ Typed, validated messaging between client and server.
 - [ ] Per-connection rate limit and maximum payload size are enforced
 - [ ] Origins are restricted by configuration; `/healthz` responds
 
-### T-06 Guest identity with random names
+### #6 Guest identity with random names
 
-Size: M | Labels: server, hub | Depends on: T-05
+Size: M | Labels: server, hub | Depends on: #5
 
 Players are recognisable without signing up.
 
@@ -84,9 +84,9 @@ Players are recognisable without signing up.
 - [ ] An unknown or malformed token gets a fresh identity
 - [ ] The same token in two tabs is one player; the newest tab takes over and the older one says so
 
-### T-07 Rename player
+### #7 Rename player
 
-Size: S | Labels: server, hub | Depends on: T-06, T-08
+Size: S | Labels: server, hub | Depends on: #6, #8
 
 Let players choose a name friends know.
 
@@ -96,9 +96,9 @@ Let players choose a name friends know.
 - [ ] HTML or script in a name shows as plain text
 - [ ] The name survives reload
 
-### T-08 Create, join and leave rooms
+### #8 Create, join and leave rooms
 
-Size: L | Labels: server, hub | Depends on: T-06
+Size: L | Labels: server, hub | Depends on: #6
 
 Private rooms by code or link.
 
@@ -109,9 +109,9 @@ Private rooms by code or link.
 - [ ] Everyone sees joins and leaves live
 - [ ] Rooms empty for 10 minutes are deleted
 
-### T-09 Host controls and host migration
+### #9 Host controls and host migration
 
-Size: M | Labels: server, hub | Depends on: T-08
+Size: M | Labels: server, hub | Depends on: #8
 
 One person runs the room, and it survives them leaving.
 
@@ -120,9 +120,9 @@ One person runs the room, and it survives them leaving.
 - [ ] Host-only actions from others are rejected by the server
 - [ ] If the host leaves, or is offline for 60 s, the longest-present online player becomes host
 
-### T-10 Reconnect and presence
+### #10 Reconnect and presence
 
-Size: M | Labels: server, hub | Depends on: T-08
+Size: M | Labels: server, hub | Depends on: #8
 
 A dropped connection should not lose your place.
 
@@ -131,9 +131,9 @@ A dropped connection should not lose your place.
 - [ ] The client shows a reconnecting state and disables actions while offline
 - [ ] A test covers disconnect and return mid-room
 
-### T-11 Home and lobby UI
+### #11 Home and lobby UI
 
-Size: M | Labels: hub | Depends on: T-07, T-08, T-09, T-10
+Size: M | Labels: hub | Depends on: #7, #8, #9, #10
 
 The hub's main screens, usable on a phone.
 
@@ -142,9 +142,9 @@ The hub's main screens, usable on a phone.
 - [ ] Usable at 360 px width and with keyboard only
 - [ ] E2E: two players join by link, one renames, the other sees it
 
-### T-12 Deploy to a hosted environment
+### #12 Deploy to a hosted environment
 
-Size: M | Labels: infra | Depends on: T-02, T-11
+Size: M | Labels: infra | Depends on: #2, #11
 
 Friends can actually open it.
 
@@ -157,9 +157,9 @@ Friends can actually open it.
 
 ## M2 Game platform + Sea Battle
 
-### T-13 Define the GameModule contract
+### #13 Define the GameModule contract
 
-Size: M | Labels: game-sdk | Depends on: T-03
+Size: M | Labels: game-sdk | Depends on: #3
 
 The interface every game implements (ARCHITECTURE section 4).
 
@@ -168,9 +168,9 @@ The interface every game implements (ARCHITECTURE section 4).
 - [ ] A minimal counter game in test fixtures implements it
 - [ ] The contract is documented in the package README
 
-### T-14 Build the game testkit
+### #14 Build the game testkit
 
-Size: M | Labels: game-sdk, testing | Depends on: T-13
+Size: M | Labels: game-sdk, testing | Depends on: #13
 
 Contract tests any game can run in a few lines.
 
@@ -178,9 +178,9 @@ Contract tests any game can run in a few lines.
 - [ ] No-leak check: changing only another seat's secret leaves my view and the spectator view unchanged
 - [ ] Each check is shown to fail on a deliberately broken fixture game
 
-### T-15 Match runner
+### #15 Match runner
 
-Size: L | Labels: server, game-sdk | Depends on: T-08, T-10, T-13
+Size: L | Labels: server, game-sdk | Depends on: #8, #10, #13
 
 Run any module inside a room.
 
@@ -191,9 +191,9 @@ Run any module inside a room.
 - [ ] Reconnecting delivers the current view
 - [ ] An exception in a module ends that match only
 
-### T-16 Game picker, settings, results and rematch
+### #16 Game picker, settings, results and rematch
 
-Size: L | Labels: hub | Depends on: T-11, T-15
+Size: L | Labels: hub | Depends on: #11, #15
 
 The room flow around any game.
 
@@ -203,9 +203,9 @@ The room flow around any game.
 - [ ] The game UI is lazy-loaded and a UI crash shows an error, not a blank page
 - [ ] Results offer rematch and change game; the room stays together
 
-### T-17 Sea Battle: rules engine
+### #17 Sea Battle: rules engine
 
-Size: M | Labels: game:sea-battle | Depends on: T-14
+Size: M | Labels: game:sea-battle | Depends on: #14
 
 Server logic for the 2-player fleet game.
 
@@ -216,9 +216,9 @@ Server logic for the 2-player fleet game.
 - [ ] Opponent ship positions stay hidden until sunk or match end
 - [ ] Testkit passes
 
-### T-18 Sea Battle: UI and E2E
+### #18 Sea Battle: UI and E2E
 
-Size: M | Labels: game:sea-battle, testing | Depends on: T-16, T-17
+Size: M | Labels: game:sea-battle, testing | Depends on: #16, #17
 
 Playable on desktop and phone.
 
@@ -227,9 +227,9 @@ Playable on desktop and phone.
 - [ ] Spectators see only public information
 - [ ] E2E: a full match, including one mid-game reload and one rename
 
-### T-19 Review the contract and write the add-a-game guide
+### #19 Review the contract and write the add-a-game guide
 
-Size: S | Labels: game-sdk, documentation | Depends on: T-18
+Size: S | Labels: game-sdk, documentation | Depends on: #18
 
 Fix the contract before more games depend on it.
 
@@ -239,9 +239,9 @@ Fix the contract before more games depend on it.
 
 ## M3 Word Spies
 
-### T-20 Word Spies: rules engine
+### #20 Word Spies: rules engine
 
-Size: L | Labels: game:word-spies | Depends on: T-19
+Size: L | Labels: game:word-spies | Depends on: #19
 
 Two teams, spymasters give one-word clues.
 
@@ -253,9 +253,9 @@ Two teams, spymasters give one-word clues.
 - [ ] The key reaches spymasters only until the match ends
 - [ ] Testkit passes
 
-### T-21 Word Spies: word list
+### #21 Word Spies: word list
 
-Size: S | Labels: game:word-spies | Depends on: T-19
+Size: S | Labels: game:word-spies | Depends on: #19
 
 An original list we can publish.
 
@@ -263,9 +263,9 @@ An original list we can publish.
 - [ ] Not copied from any commercial game; source and licence recorded
 - [ ] A test checks count, duplicates and length
 
-### T-22 Word Spies: UI and E2E
+### #22 Word Spies: UI and E2E
 
-Size: M | Labels: game:word-spies, testing | Depends on: T-20, T-21
+Size: M | Labels: game:word-spies, testing | Depends on: #20, #21
 
 Board, clue entry and team panels.
 
@@ -277,9 +277,9 @@ Board, clue entry and team panels.
 
 ## M4 Poker
 
-### T-23 Poker: hand evaluator
+### #23 Poker: hand evaluator
 
-Size: M | Labels: game:poker | Depends on: T-19
+Size: M | Labels: game:poker | Depends on: #19
 
 Find the best 5 of 7 cards.
 
@@ -287,9 +287,9 @@ Find the best 5 of 7 cards.
 - [ ] Exact ties are detected
 - [ ] Category counts across all 2,598,960 five-card hands match the known values
 
-### T-24 Poker: betting engine and side pots
+### #24 Poker: betting engine and side pots
 
-Size: L | Labels: game:poker | Depends on: T-23
+Size: L | Labels: game:poker | Depends on: #23
 
 No-limit hold'em, one hand.
 
@@ -300,9 +300,9 @@ No-limit hold'em, one hand.
 - [ ] Hole cards and deck stay hidden; folded hands are never revealed; showdown reveals only hands that must show
 - [ ] Testkit passes
 
-### T-25 Poker: table lifecycle
+### #25 Poker: table lifecycle
 
-Size: M | Labels: game:poker | Depends on: T-24
+Size: M | Labels: game:poker | Depends on: #24
 
 Many hands until there is a winner.
 
@@ -312,9 +312,9 @@ Many hands until there is a winner.
 - [ ] A leaving player folds and their chips are removed under a documented rule
 - [ ] The match ends with one player left, with final standings shown
 
-### T-26 Poker: UI and E2E
+### #26 Poker: UI and E2E
 
-Size: L | Labels: game:poker, testing | Depends on: T-16, T-25
+Size: L | Labels: game:poker, testing | Depends on: #16, #25
 
 A table for 2-8 players.
 
@@ -326,9 +326,9 @@ A table for 2-8 players.
 
 ## M5 Match-3 Battle
 
-### T-27 Match-3 Battle: design spec
+### #27 Match-3 Battle: design spec
 
-Size: S | Labels: game:match3-battle, design | Depends on: T-19
+Size: S | Labels: game:match3-battle, design | Depends on: #19
 
 Settle the rules of a real-time battle. The owner will supply details when this milestone starts.
 
@@ -337,9 +337,9 @@ Settle the rules of a real-time battle. The owner will supply details when this 
 - [ ] Defines match length and tie handling
 - [ ] Approved by the owner before engine work starts
 
-### T-28 Match-3 Battle: engine
+### #28 Match-3 Battle: engine
 
-Size: L | Labels: game:match3-battle | Depends on: T-27
+Size: L | Labels: game:match3-battle | Depends on: #27
 
 Server logic for boards and combat.
 
@@ -349,9 +349,9 @@ Server logic for boards and combat.
 - [ ] Upcoming gems are never sent to clients
 - [ ] Testkit passes
 
-### T-29 Match-3 Battle: UI, animation and E2E
+### #29 Match-3 Battle: UI, animation and E2E
 
-Size: L | Labels: game:match3-battle, testing | Depends on: T-16, T-28
+Size: L | Labels: game:match3-battle, testing | Depends on: #16, #28
 
 It has to feel responsive.
 
@@ -363,9 +363,9 @@ It has to feel responsive.
 
 ## M6 v1.0 hardening
 
-### T-30 Load and resilience test
+### #30 Load and resilience test
 
-Size: M | Labels: testing, infra | Depends on: T-12, T-22, T-26, T-29
+Size: M | Labels: testing, infra | Depends on: #12, #22, #26, #29
 
 Know the limits before inviting people.
 
@@ -373,9 +373,9 @@ Know the limits before inviting people.
 - [ ] No memory growth after rooms are created and deleted repeatedly
 - [ ] Shutdown warns players before a deploy; clients show a clear message when a room is gone
 
-### T-31 Security pass
+### #31 Security pass
 
-Size: M | Labels: server, testing | Depends on: T-22, T-26, T-29
+Size: M | Labels: server, testing | Depends on: #22, #26, #29
 
 Try to cheat and break it.
 
@@ -384,9 +384,9 @@ Try to cheat and break it.
 - [ ] Dependency audit runs in CI
 - [ ] Findings are fixed or filed
 
-### T-32 Accessibility and cross-browser pass
+### #32 Accessibility and cross-browser pass
 
-Size: M | Labels: hub, accessibility, testing | Depends on: T-22, T-26, T-29
+Size: M | Labels: hub, accessibility, testing | Depends on: #22, #26, #29
 
 Works for everyone in the group.
 
@@ -394,9 +394,9 @@ Works for everyone in the group.
 - [ ] Hub flows work by keyboard and screen reader
 - [ ] Checked on current Chrome, Firefox and Safari, plus iOS and Android
 
-### T-33 Error logging and basic metrics
+### #33 Error logging and basic metrics
 
-Size: S | Labels: server, infra | Depends on: T-12, T-15
+Size: S | Labels: server, infra | Depends on: #12, #15
 
 Find out when something breaks.
 
@@ -404,9 +404,9 @@ Find out when something breaks.
 - [ ] Client errors are reported to the server with rate limiting
 - [ ] Active rooms, players and error counts are visible
 
-### T-34 Release v1.0
+### #34 Release v1.0
 
-Size: S | Labels: documentation | Depends on: T-30, T-31, T-32, T-33
+Size: S | Labels: documentation | Depends on: #30, #31, #32, #33
 
 Ship it.
 
