@@ -46,13 +46,17 @@ function shootAll(state: State, cells: readonly number[]): State {
 
 test('keeps to the contract', () => {
   checkGame(game, {
-    act(state, _seat, rng): Action {
+    matches: 15,
+    act(state, seat, rng): Action {
       if (state.phase === 'placing') {
         const fleet = randomFleet((max) => rng.int(max));
         // Now and then two ships in the same place.
         return { type: 'place', fleet: rng.int(4) ? [...fleet] : [fleet[0]!, fleet[0]!, ...fleet.slice(2)] };
       }
-      return { type: 'shoot', cell: rng.int(CELL_COUNT) };
+      // Every other shot is at a ship, or the matches would be long and this test slow.
+      const { fleet, shots } = state.sides[seat === A ? B : A]!;
+      const left = fleetCells(fleet!)!.flat().filter((cell) => !shots.includes(cell));
+      return { type: 'shoot', cell: rng.int(2) ? left[rng.int(left.length)]! : rng.int(CELL_COUNT) };
     },
     secrets(state, rng) {
       if (state.phase === 'over') return [];
