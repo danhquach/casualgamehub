@@ -162,7 +162,7 @@ A deadline goes off once, and not after the game replaced it. A match that every
 | Sea Battle (find the hidden fleet) | 2 | Opponent's fleet | The contract, with the simplest rules |
 | Word Spies (team word clues) | 4-10 | Key card (spymasters only) | Teams and roles |
 | Poker (no-limit hold'em, play chips) | 2-8 | Hole cards, deck | Timers, disconnects, complex rules |
-| Match-3 Battle | 2 | Upcoming gems | Real-time play and animation (detailed rules to come from the owner) |
+| Match-3 Battle | 2 | None: gems are only drawn when they fall | Real-time play and animation ([rules](MATCH3_BATTLE.md)) |
 
 Poker follows the usual rules of a no-limit hold'em tournament. Where they leave a choice, or do not fit an online table:
 
