@@ -5,13 +5,31 @@ test('defaults to port 3001 and local development origins', () => {
   expect(readConfig({})).toEqual({
     port: 3001,
     allowedOrigins: ['http://localhost:5173', 'http://localhost:4173'],
+    version: 'dev',
+    clientIpHeader: undefined,
+    limitAddresses: true,
   });
 });
 
 test('reads the port and a comma-separated list of origins', () => {
   expect(
     readConfig({ PORT: '8080', ALLOWED_ORIGINS: 'https://play.example, http://localhost:5173' }),
-  ).toEqual({ port: 8080, allowedOrigins: ['https://play.example', 'http://localhost:5173'] });
+  ).toMatchObject({ port: 8080, allowedOrigins: ['https://play.example', 'http://localhost:5173'] });
+});
+
+test('reads what the hosting service sets', () => {
+  const env = { RENDER_GIT_COMMIT: 'abc123', CLIENT_IP_HEADER: 'CF-Connecting-IP' };
+  expect(readConfig(env)).toMatchObject({ version: 'abc123', clientIpHeader: 'cf-connecting-ip' });
+});
+
+test.each(['X-Forwarded-For', 'a b', 'x:y'])('refuses "%s" for the address', (value) => {
+  expect(() => readConfig({ CLIENT_IP_HEADER: value })).toThrow('CLIENT_IP_HEADER');
+});
+
+test('address limits are only off when that is asked for exactly', () => {
+  expect(readConfig({ ADDRESS_LIMITS: 'off' }).limitAddresses).toBe(false);
+  expect(readConfig({ ADDRESS_LIMITS: 'on' }).limitAddresses).toBe(true);
+  expect(() => readConfig({ ADDRESS_LIMITS: 'no' })).toThrow('ADDRESS_LIMITS');
 });
 
 test('treats empty values as not set', () => {

@@ -5,6 +5,7 @@ import {
   ROOM_CODE_LENGTH,
   type Player,
 } from '@hub/protocol';
+import { widerNetwork } from './address';
 import { HubError } from './hub-error';
 import type { HubSocket } from './sockets';
 import { uniqueName } from './unique-name';
@@ -25,6 +26,8 @@ interface Room {
   /** By player id, longest in the room first. */
   members: Map<string, Member>;
   hostId: string;
+  /** The networks offline players were on. By player id, longest offline first. */
+  offline: Map<string, string>;
   /** Ids of everyone who has been in the room. */
   visited: Set<string>;
   /** Ids of players who may not come back. */
@@ -46,6 +49,8 @@ export class Rooms {
   constructor(
     private readonly holdMs = 10 * 60_000,
     private readonly hostAwayMs = 60_000,
+    /** Places a room keeps for offline players from one network, so nobody can fill it by coming and going. */
+    private readonly maxHeld = 8,
   ) {}
 
   create(socket: HubSocket, player: Player): string {
@@ -56,6 +61,7 @@ export class Rooms {
       code,
       members: new Map(),
       hostId: player.playerId,
+      offline: new Map(),
       visited: new Set(),
       kicked: new Set(),
     };
@@ -80,6 +86,7 @@ export class Rooms {
     if (!room) return;
     room.members.get(playerId)?.timers.forEach(clearTimeout);
     room.members.delete(playerId);
+    room.offline.delete(playerId);
     this.byPlayer.delete(playerId);
     this.expireIfDeserted(room);
     announce(room);
@@ -122,6 +129,7 @@ export class Rooms {
 
     const member = room.members.get(playerId);
     member?.timers.forEach(clearTimeout);
+    room.offline.delete(playerId);
     // Setting an existing key keeps the player's position.
     room.members.set(playerId, {
       player: member?.player ?? withUniqueName(room, player),
@@ -148,6 +156,11 @@ export class Rooms {
     ];
     this.expireIfDeserted(room);
     announce(room);
+
+    const network = widerNetwork(socket.data.address);
+    room.offline.set(player.playerId, network);
+    const same = [...room.offline].filter(([, other]) => other === network);
+    if (same.length > this.maxHeld) this.leave(room.members.get(same[0]![0])!.player);
   }
 
   private expireIfDeserted(room: Room): void {

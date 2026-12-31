@@ -12,7 +12,7 @@ async function identity(page: Page): Promise<string> {
 
 test('a player keeps their name, colour and avatar after a reload', async ({ openPlayers }) => {
   const [page] = await openPlayers(1);
-  await page.goto('/');
+  await page.goto('./');
   const before = await identity(page);
 
   await page.reload();
@@ -21,7 +21,7 @@ test('a player keeps their name, colour and avatar after a reload', async ({ ope
 
 test('a damaged token gives a working new player', async ({ openPlayers }) => {
   const [page] = await openPlayers(1);
-  await page.goto('/');
+  await page.goto('./');
   await identity(page);
 
   await page.evaluate(() => localStorage.setItem('hub.token', '<b>broken</b>'));
@@ -33,13 +33,13 @@ test('a damaged token gives a working new player', async ({ openPlayers }) => {
 test('an older tab that reconnects does not take the player back', async ({ openPlayers }) => {
   const [first] = await openPlayers(1);
   const network = await controlNetwork(first);
-  await first.goto('/');
+  await first.goto('./');
   const player = await identity(first);
   network.disconnect();
   await expect(first.getByRole('status')).toHaveText('Connection lost. Reconnecting…');
 
   const second = await first.context().newPage();
-  await second.goto('/');
+  await second.goto('./');
   expect(await identity(second)).toBe(player);
 
   network.restore();
@@ -57,11 +57,11 @@ test('two tabs opened together end up as one player', async ({ openPlayers }) =>
       else page.send(message);
     });
   });
-  await first.goto('/');
+  await first.goto('./');
   await expect.poll(() => sendReply).toBeDefined();
 
   const second = await first.context().newPage();
-  await second.goto('/');
+  await second.goto('./');
   const player = await identity(second);
   sendReply?.();
   await expect(first.getByRole('status')).toHaveText('You are playing in another tab.');
@@ -74,11 +74,11 @@ test('the newest tab takes over, and the older one can take the player back', as
   openPlayers,
 }) => {
   const [first] = await openPlayers(1);
-  await first.goto('/');
+  await first.goto('./');
   const player = await identity(first);
 
   const second = await first.context().newPage();
-  await second.goto('/');
+  await second.goto('./');
   expect(await identity(second)).toBe(player);
   await expect(first.getByRole('status')).toHaveText('You are playing in another tab.');
 

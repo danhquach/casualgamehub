@@ -106,11 +106,29 @@ test('after a lost connection, keeps showing the room and joins it again', async
   expect(socket.requests).toMatchObject([{ name: 'joinRoom', data: { code: 'BCDFGH' } }]);
 });
 
-test('without a first connection, says the server is offline', () => {
+test('without a first connection, keeps connecting', () => {
   const states: HubState[] = [];
   connectToHub((state) => states.push(state));
   socket.emit('connect_error');
-  expect(states).toEqual([{ status: 'offline' }]);
+  expect(states).toEqual([{ status: 'connecting' }]);
+});
+
+test('with a server of the same version, goes on', async () => {
+  const { last } = await start();
+  socket.emit('version', { version: 'dev' });
+  expect(last()).toMatchObject({ status: 'online' });
+});
+
+test('with a server of another version, asks for a refresh and stops', async () => {
+  const states: HubState[] = [];
+  const hub = connectToHub((state) => states.push(state));
+  socket.connect();
+  socket.emit('version', { version: 'newer' });
+  await settle();
+  expect(states.at(-1)).toEqual({ status: 'outdated' });
+  expect(socket.connected).toBe(false);
+  expect(localStorage.getItem('hub.token')).toBeNull();
+  expect(await hub.createRoom()).toBeNull();
 });
 
 test('sends nothing while reconnecting', async () => {

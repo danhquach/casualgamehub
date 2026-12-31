@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { createApp } from './app';
 
-const app = createApp();
+const app = createApp('abc123');
 let url: string;
 
 beforeAll(async () => {
@@ -17,7 +17,7 @@ afterAll(() => {
 test('GET /healthz reports ok', async () => {
   const res = await fetch(`${url}/healthz`);
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ status: 'ok' });
+  expect(await res.json()).toEqual({ status: 'ok', version: 'abc123' });
 });
 
 test('unknown paths return 404', async () => {

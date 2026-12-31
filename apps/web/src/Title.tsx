@@ -10,7 +10,8 @@ export function Title({ children }: { children: ReactNode }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (pageOpened && document.activeElement === document.body) heading.current?.focus();
-    pageOpened = true;
+    // Not at once: in development, React runs this effect twice.
+    setTimeout(() => (pageOpened = true));
   }, []);
   return (
     <h2 ref={heading} tabIndex={-1}>

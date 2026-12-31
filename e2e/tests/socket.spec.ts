@@ -3,7 +3,7 @@ import { expect, test } from '../players';
 
 test('the page can open a socket to the server', async ({ openPlayers }) => {
   const [page] = await openPlayers(1);
-  await page.goto('/');
+  await page.goto('./');
 
   const firstPacket = await page.evaluate(
     (path) =>

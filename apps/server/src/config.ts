@@ -1,4 +1,4 @@
-import { DEFAULT_SERVER_PORT } from '@hub/protocol';
+import { DEFAULT_SERVER_PORT, DEV_VERSION } from '@hub/protocol';
 
 /** `pnpm dev` and `pnpm preview`. */
 const LOCAL_ORIGINS = ['http://localhost:5173', 'http://localhost:4173'];
@@ -6,6 +6,12 @@ const LOCAL_ORIGINS = ['http://localhost:5173', 'http://localhost:4173'];
 export interface Config {
   port: number;
   allowedOrigins: string[];
+  /** The commit this server was built from. */
+  version: string;
+  /** The header in which the hosting proxy puts the client's address, in lower case. */
+  clientIpHeader?: string;
+  /** Whether to limit how much one address can do. Off for browser tests: they share one. */
+  limitAddresses: boolean;
 }
 
 /** Reads the environment. Throws on a bad value, so a typo stops the deploy instead of locking players out. */
@@ -13,6 +19,9 @@ export function readConfig(env: Record<string, string | undefined>): Config {
   return {
     port: env.PORT ? parsePort(env.PORT) : DEFAULT_SERVER_PORT,
     allowedOrigins: env.ALLOWED_ORIGINS ? parseOrigins(env.ALLOWED_ORIGINS) : LOCAL_ORIGINS,
+    version: env.RENDER_GIT_COMMIT || DEV_VERSION,
+    clientIpHeader: env.CLIENT_IP_HEADER ? parseHeader(env.CLIENT_IP_HEADER) : undefined,
+    limitAddresses: env.ADDRESS_LIMITS ? parseSwitch(env.ADDRESS_LIMITS) : true,
   };
 }
 
@@ -22,6 +31,21 @@ function parsePort(value: string): number {
     throw new Error(`PORT: "${value}" is not a port number`);
   }
   return port;
+}
+
+function parseHeader(value: string): string {
+  // Clients can write this one themselves: proxies add to it.
+  if (!/^[a-z-]+$/i.test(value) || /^x-forwarded-for$/i.test(value)) {
+    throw new Error(`CLIENT_IP_HEADER: "${value}" is not a header that only the proxy sets`);
+  }
+  return value.toLowerCase();
+}
+
+function parseSwitch(value: string): boolean {
+  if (value !== 'on' && value !== 'off') {
+    throw new Error(`ADDRESS_LIMITS: "${value}" is not "on" or "off"`);
+  }
+  return value === 'on';
 }
 
 function parseOrigins(list: string): string[] {

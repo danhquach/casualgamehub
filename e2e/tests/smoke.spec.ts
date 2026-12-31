@@ -5,7 +5,7 @@ test('two players load the home page', async ({ openPlayers }) => {
 
   await Promise.all(
     players.map(async (page) => {
-      await page.goto('/');
+      await page.goto('./');
       await expect(page.getByRole('heading', { name: 'Casual Game Hub' })).toBeVisible();
       await expect(page.getByRole('status')).toHaveText('Server: online');
     }),
@@ -14,7 +14,7 @@ test('two players load the home page', async ({ openPlayers }) => {
 
 test('players do not share storage or cookies', async ({ openPlayers }) => {
   const [alice, bob] = await openPlayers(2);
-  await Promise.all([alice.goto('/'), bob.goto('/')]);
+  await Promise.all([alice.goto('./'), bob.goto('./')]);
 
   await alice.evaluate(() => {
     localStorage.setItem('who', 'alice');

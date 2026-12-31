@@ -16,12 +16,14 @@ pnpm dev
 
 Open http://localhost:5173. The game server runs on port 3001.
 
-The server reads two environment variables:
+The server reads these environment variables:
 
 | Variable | Meaning | Default |
 |---|---|---|
 | `PORT` | Port to listen on | `3001` |
 | `ALLOWED_ORIGINS` | Sites that may connect, separated by commas, such as `https://example.com` | `http://localhost:5173,http://localhost:4173` |
+| `CLIENT_IP_HEADER` | Header in which the hosting proxy puts the player's address. Only set it behind a proxy that replaces what the client sent | not set: the address of the connection |
+| `ADDRESS_LIMITS` | `off` turns off the limits per address, for browser tests | `on` |
 
 Never set `DEBUG` on a live server: Socket.IO would then log every message, including players' secret tokens.
 
@@ -36,6 +38,7 @@ Run from the repo root.
 | `pnpm lint` | Runs ESLint on every package |
 | `pnpm typecheck` | Type-checks every package |
 | `pnpm test` | Runs all unit tests |
+| `pnpm --filter @hub/e2e live` | Runs the browser test for the live site at `LIVE_URL` |
 | `pnpm e2e` | Builds both apps and runs the browser tests (stop `pnpm dev` first) |
 
 ### Browser tests
@@ -51,6 +54,28 @@ test('two players', async ({ openPlayers }) => {
 ```
 
 When a test fails, its trace and screenshots are in `e2e/test-results`. In CI, download the `e2e-failures` artifact from the run.
+
+## Deployment
+
+Every merge to `main` goes live once all checks pass: first the server on Render, then the client on GitHub Pages, then a browser test creates and joins a room on the live site. The client and server carry the commit they were built from. A page that does not match the server asks the player to refresh.
+
+A server deploy ends all open rooms. The free plan also stops the server after 15 minutes without players; the first visitor then waits about a minute.
+
+### Set up once
+
+1. On GitHub, under Settings → Pages, choose **GitHub Actions** as the source.
+2. On [Render](https://dashboard.render.com), choose New → Blueprint and select this repository. Render reads `render.yaml`.
+3. Copy the service's address (`https://….onrender.com`, without a slash at the end) into the GitHub repository variable `SERVER_URL`.
+4. Copy the service's deploy hook (Settings → Deploy Hook) into the GitHub repository secret `RENDER_DEPLOY_HOOK`. Whoever has it can start deploys.
+5. Run all jobs of the latest CI run on `main` again.
+
+### Roll back
+
+1. Open the CI run of the last good commit on `main` (Actions → CI) and choose **Re-run all jobs**. This deploys that commit's server and client together. GitHub allows it for 30 days after the run.
+2. Check that the job **Check the live site** passes.
+3. Revert the bad commit with a pull request. Otherwise the next merge brings it back.
+
+Do not use Render's own rollback button: it changes only the server, and players would be asked to refresh without end.
 
 ## Layout
 

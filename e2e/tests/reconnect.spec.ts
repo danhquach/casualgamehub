@@ -9,7 +9,7 @@ test('a player who loses the connection in a room gets their place back', async 
 }) => {
   const [alice, bob] = await openPlayers(2);
   const network = await controlNetwork(alice);
-  await alice.goto('/');
+  await alice.goto('./');
   await alice.getByRole('button', { name: 'Create a room' }).click();
   await expect(players(alice)).toHaveCount(1);
   await bob.goto(alice.url());
@@ -37,7 +37,7 @@ test('reloading keeps the place, and leaving while offline gives it up', async (
 }) => {
   const [alice, bob] = await openPlayers(2);
   const network = await controlNetwork(alice);
-  await alice.goto('/');
+  await alice.goto('./');
   await alice.getByRole('button', { name: 'Create a room' }).click();
   await expect(players(alice)).toHaveCount(1);
   await bob.goto(alice.url());

@@ -572,6 +572,41 @@ describe('after a while', () => {
     expect(look(rooms, code)?.hostId).toBe(bob!.player.playerId);
   });
 
+  test('a room holds 8 places for one network; the one offline longest is given up', () => {
+    const { rooms, code, visitors } = setup();
+    const { player: host } = visitors[0]!;
+    const comeAndGo = (address: string) => {
+      const player = randomPlayer();
+      const socket = fakeSocket(address);
+      rooms.join(socket, player, code);
+      socket.disconnect();
+      return player.playerId;
+    };
+    const other = comeAndGo('198.51.100.1');
+    // Also from many IPv6 networks of one customer.
+    const many = Array.from({ length: 30 }, (_, i) => comeAndGo(`2001:db8:1:${i}`));
+    expect(inside(rooms, code)).toEqual([host.playerId, other, ...many.slice(-8)]);
+  });
+
+  test('coming back or leaving frees a held place', () => {
+    const { rooms, code, visitors } = setup(10);
+    const all = visitors.map(({ player }) => player.playerId);
+    for (let i = 0; i < 3; i++) {
+      for (const visitor of visitors.slice(1, 9)) {
+        visitor.socket.disconnect();
+      }
+      for (const visitor of visitors.slice(1, 9)) {
+        visitor.socket = fakeSocket();
+        rooms.join(visitor.socket, visitor.player, code);
+      }
+    }
+    visitors[9]!.socket.disconnect();
+    expect(inside(rooms, code)).toEqual(all);
+    rooms.leave(visitors[1]!.player);
+    for (const visitor of visitors.slice(2, 9)) visitor.socket.disconnect();
+    expect(inside(rooms, code)).toEqual(all.filter((id) => id !== all[1]));
+  });
+
   test('a player whose room was deleted can start another', () => {
     const { rooms, code, visitors } = setup();
     const { socket, player } = visitors[0]!;

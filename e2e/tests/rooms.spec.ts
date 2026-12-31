@@ -5,7 +5,7 @@ const players = (page: Page) => page.getByRole('list', { name: 'Players' }).getB
 
 /** Creates a room and gives its code. */
 async function createRoom(page: Page): Promise<string> {
-  await page.goto('/');
+  await page.goto('./');
   await page.getByRole('button', { name: 'Create a room' }).click();
   const heading = page.getByRole('heading', { name: /^Room / });
   await expect(heading).toHaveText(/^Room [A-Z0-9]{6}$/);
@@ -20,10 +20,10 @@ test('players join by code and by link, and everyone sees who is there', async (
   await expect(alice).toHaveURL(new RegExp(`#/r/${code}$`));
   await expect(players(alice)).toHaveCount(1);
 
-  await bob.goto('/');
+  await bob.goto('./');
   await bob.getByLabel('Room code').fill(` ${code.toLowerCase()} `);
   await bob.getByRole('button', { name: 'Join' }).click();
-  await carol.goto(`/#/r/${code.toLowerCase()}`);
+  await carol.goto(`./#/r/${code.toLowerCase()}`);
   for (const page of [alice, bob, carol]) await expect(players(page)).toHaveCount(3);
 
   await bob.getByRole('button', { name: 'Leave room' }).click();
@@ -39,8 +39,8 @@ test('players join by code and by link, and everyone sees who is there', async (
 test('back and forward leave and rejoin the room', async ({ openPlayers }) => {
   const [alice, bob] = await openPlayers(2);
   const code = await createRoom(alice);
-  await bob.goto('/');
-  await bob.goto(`/#/r/${code}`);
+  await bob.goto('./');
+  await bob.goto(`./#/r/${code}`);
   await expect(players(alice)).toHaveCount(2);
 
   await bob.goBack();
@@ -53,10 +53,10 @@ test('back and forward leave and rejoin the room', async ({ openPlayers }) => {
 test('going straight from one room to another moves the player', async ({ openPlayers }) => {
   const [alice, bob, carol] = await openPlayers(3);
   const [first, second] = [await createRoom(alice), await createRoom(bob)];
-  await carol.goto(`/#/r/${first}`);
+  await carol.goto(`./#/r/${first}`);
   await expect(players(alice)).toHaveCount(2);
 
-  await carol.goto(`/#/r/${second}`);
+  await carol.goto(`./#/r/${second}`);
   await expect(players(bob)).toHaveCount(2);
   await expect(players(alice)).toHaveCount(1);
   await expect(carol.getByRole('heading', { name: `Room ${second}` })).toBeVisible();
@@ -65,7 +65,7 @@ test('going straight from one room to another moves the player', async ({ openPl
 for (const code of ['BCDFGH', 'nope', '%3Cimg%20src=x%3E']) {
   test(`a link to an unknown room says so: ${code}`, async ({ openPlayers }) => {
     const [page] = await openPlayers(1);
-    await page.goto(`/#/r/${code}`);
+    await page.goto(`./#/r/${code}`);
     await expect(page.getByRole('alert')).toContainText('This room does not exist.');
 
     await page.getByRole('button', { name: 'Back to home' }).click();
@@ -76,7 +76,7 @@ for (const code of ['BCDFGH', 'nope', '%3Cimg%20src=x%3E']) {
 
 test('text that is not a room code is refused on the home page', async ({ openPlayers }) => {
   const [page] = await openPlayers(1);
-  await page.goto('/');
+  await page.goto('./');
   await page.getByLabel('Room code').fill('hello');
   await page.getByRole('button', { name: 'Join' }).click();
   await expect(page.getByRole('alert')).toContainText('That is not a room code.');

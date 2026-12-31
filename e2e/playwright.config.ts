@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 import { DEFAULT_SERVER_PORT, HEALTH_PATH } from '@hub/protocol';
 
-const WEB_URL = 'http://localhost:4173';
+// Under the same path as on GitHub Pages.
+const WEB_URL = 'http://localhost:4173/casualgamehub/';
 
 export default defineConfig({
   testDir: 'tests',
@@ -20,6 +21,8 @@ export default defineConfig({
   webServer: [
     {
       command: 'pnpm --filter @hub/server start',
+      // All test players share one address.
+      env: { ADDRESS_LIMITS: 'off' },
       url: `http://localhost:${DEFAULT_SERVER_PORT}${HEALTH_PATH}`,
       reuseExistingServer: false,
     },
