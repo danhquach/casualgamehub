@@ -1,12 +1,16 @@
 import { randomInt } from 'node:crypto';
+import { readConfig } from '@hub/game-sdk';
 import {
   MAX_ROOM_PLAYERS,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
+  type ChosenGame,
+  type ClientData,
   type Player,
 } from '@hub/protocol';
 import { widerNetwork } from './address';
 import { HubError } from './hub-error';
+import { Match, type Game } from './match';
 import type { HubSocket } from './sockets';
 import { uniqueName } from './unique-name';
 
@@ -32,6 +36,10 @@ interface Room {
   visited: Set<string>;
   /** Ids of players who may not come back. */
   kicked: Set<string>;
+  /** For the next match. */
+  game: ChosenGame | null;
+  /** The one being played, or the last one. */
+  match: Match | null;
   /** Deletes the room. Runs only while nobody in it is online. */
   expiry?: NodeJS.Timeout;
 }
@@ -51,6 +59,7 @@ export class Rooms {
     private readonly hostAwayMs = 60_000,
     /** Places a room keeps for offline players from one network, so nobody can fill it by coming and going. */
     private readonly maxHeld = 8,
+    private readonly games: readonly Game[] = [],
   ) {}
 
   create(socket: HubSocket, player: Player): string {
@@ -64,6 +73,8 @@ export class Rooms {
       offline: new Map(),
       visited: new Set(),
       kicked: new Set(),
+      game: null,
+      match: null,
     };
     this.byCode.set(code, room);
     this.enter(socket, player, room);
@@ -88,8 +99,10 @@ export class Rooms {
     room.members.delete(playerId);
     room.offline.delete(playerId);
     this.byPlayer.delete(playerId);
+    room.match?.setStatus(playerId, 'left');
     this.expireIfDeserted(room);
     announce(room);
+    sendViews(room);
   }
 
   /**
@@ -97,8 +110,7 @@ export class Rooms {
    * who has just left, so leaving first is no way around it.
    */
   kick(host: Player, playerId: string): void {
-    const room = this.byPlayer.get(host.playerId);
-    if (room?.hostId !== host.playerId) throw new HubError('not_host');
+    const room = this.roomOfHost(host);
     if (playerId === host.playerId || !room.visited.has(playerId)) return;
     room.kicked.add(playerId);
     const member = room.members.get(playerId);
@@ -114,7 +126,73 @@ export class Rooms {
     if (!room || !member) return;
     const { name } = member.player;
     member.player = withUniqueName(room, player);
-    if (member.player.name !== name) announce(room);
+    if (member.player.name === name) return;
+    room.match?.update(member.player);
+    announce(room);
+  }
+
+  /** Sets the game for the next match, or none. */
+  chooseGame(host: Player, chosen: ChosenGame | null): void {
+    const room = this.roomOfHost(host);
+    if (room.match?.running) throw new HubError('match_running');
+    if (chosen) {
+      const config = readConfig(this.gameOf(chosen).manifest, chosen.config);
+      if (!config) throw new HubError('invalid_message');
+      chosen = { id: chosen.id, config };
+    }
+    room.game = chosen;
+    room.match = null;
+    announce(room);
+  }
+
+  /** Starts the chosen game with everyone who is online. */
+  startMatch(host: Player): void {
+    const room = this.roomOfHost(host);
+    if (room.match?.running) throw new HubError('match_running');
+    if (!room.game) throw new HubError('no_match');
+    const game = this.gameOf(room.game);
+    const players = [...room.members.values()].filter(({ socket }) => socket);
+    const { minPlayers, maxPlayers } = game.manifest;
+    if (players.length < minPlayers || players.length > maxPlayers) {
+      throw new HubError('player_count');
+    }
+    room.match = new Match(
+      game,
+      room.game.config,
+      players.map(({ player }) => player),
+      () => {
+        if (!room.match!.running) announce(room);
+        sendViews(room);
+      },
+    );
+    announce(room);
+    sendViews(room);
+  }
+
+  /** Carries out a player's move. */
+  act({ playerId }: Player, action: ClientData<'action'>): void {
+    const room = this.byPlayer.get(playerId);
+    const match = room?.match;
+    if (!room || match?.id !== action.matchId) throw new HubError('no_match');
+    const { version, running } = match;
+    try {
+      match.act(playerId, action);
+    } finally {
+      if (running && !match.running) announce(room);
+      if (match.version !== version) sendViews(room);
+    }
+  }
+
+  private roomOfHost({ playerId }: Player): Room {
+    const room = this.byPlayer.get(playerId);
+    if (room?.hostId !== playerId) throw new HubError('not_host');
+    return room;
+  }
+
+  private gameOf({ id }: ChosenGame): Game {
+    const game = this.games.find(({ manifest }) => manifest.id === id);
+    if (!game) throw new HubError('invalid_message');
+    return game;
   }
 
   private enter(socket: HubSocket, player: Player, room: Room): void {
@@ -138,7 +216,9 @@ export class Rooms {
     });
     room.visited.add(playerId);
     this.byPlayer.set(playerId, room);
+    room.match?.setStatus(playerId, 'online');
     announce(room);
+    sendViews(room);
   }
 
   private disconnected(socket: HubSocket, player: Player): void {
@@ -154,8 +234,10 @@ export class Rooms {
       }, this.hostAwayMs),
       startTimer(() => this.leave(player), this.holdMs),
     ];
+    room.match?.setStatus(player.playerId, 'offline');
     this.expireIfDeserted(room);
     announce(room);
+    sendViews(room);
 
     const network = widerNetwork(socket.data.address);
     room.offline.set(player.playerId, network);
@@ -196,10 +278,21 @@ function chooseHost(room: Room): void {
 /** Sends the room to everyone in it. Call after every change. */
 function announce(room: Room): void {
   chooseHost(room);
-  const { code, hostId, members } = room;
+  const { code, hostId, members, game } = room;
+  const match = room.match?.info() ?? null;
   const all = [...members.values()];
   const players = all.map(({ player, socket }) => ({ ...player, online: socket !== null }));
-  for (const { socket } of all) socket?.emit('room', { code, hostId, players });
+  for (const { socket } of all) {
+    socket?.emit('room', { code, hostId, players, game, match });
+  }
+}
+
+/** Sends everyone what they may see of the match, if there is one. */
+function sendViews({ match, members }: Room): void {
+  for (const { player, socket } of members.values()) {
+    const view = socket && match?.viewFor(player.playerId);
+    if (view) socket.emit('view', view);
+  }
 }
 
 function randomCode(): string {

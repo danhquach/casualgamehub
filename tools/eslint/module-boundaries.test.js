@@ -39,6 +39,9 @@ describe('rejects', () => {
     ['client importing server.ts', 'games/alpha/src/client.tsx', "import './server.js';", 'serverOnly'],
     ['client importing server by package name', client, "import '@hub/alpha/server';", 'serverOnly'],
     ['client importing server through a shared file', shared, "export * from './server';", 'serverOnly'],
+    ['the web app importing the rules of games', web, "import '@hub/registry/server';", 'serverOnly'],
+    ['the list of games importing their rules', 'games/registry/src/index.ts', "import '@hub/alpha/server';", 'serverOnly'],
+    ['the list of games reaching the list of rules', 'games/registry/src/index.ts', "import './server';", 'serverOnly'],
     ['the registry importing an app', 'games/registry/src/index.ts', "import '@hub/server';", 'registryImports'],
     ['a package importing a game', 'packages/protocol/src/index.ts', "import '@hub/alpha';", 'packageImports'],
   ])('%s', async (_name, file, code, messageId) => {
@@ -75,6 +78,8 @@ describe('allows', () => {
     ['a file whose name only starts with server', client, "import '../serverless';"],
     ['a game test using the testkit and server', 'games/alpha/src/a.test.ts', "import '@hub/game-testkit'; import './server';"],
     ['the registry importing games', 'games/registry/src/index.ts', "import '@hub/alpha/manifest'; import('@hub/beta/client');"],
+    ['the list of rules importing games', 'games/registry/src/server.ts', "import '@hub/alpha/server';"],
+    ['the server importing the rules of games', 'apps/server/src/main.ts', "import '@hub/registry/server';"],
     ['an app importing the registry', web, "import '@hub/registry'; import '@hub/protocol';"],
   ])('%s', async (_name, file, code) => {
     expect(await broken(file, code)).toEqual([]);

@@ -10,7 +10,9 @@
     "typecheck": "tsc"
   },
   "dependencies": {
+    "@hub/game-sdk": "workspace:*",
     "@hub/protocol": "workspace:*",
+    "@hub/registry": "workspace:*",
     "socket.io": "^4.8.4"
   },
   "devDependencies": {

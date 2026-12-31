@@ -56,7 +56,9 @@ test('creating a room gives a code and puts the player in it', async () => {
 
   expect(code).toMatch(/^[A-Z0-9]{6}$/);
   expect(roomCodeSchema.parse(code)).toBe(code);
-  expect(alice.seen).toEqual([{ code, hostId: alice.me.playerId, players: [{ ...alice.me, online: true }] }]);
+  const players = [{ ...alice.me, online: true }];
+  const room = { code, hostId: alice.me.playerId, players, game: null, match: null };
+  expect(alice.seen).toEqual([room]);
 });
 
 test('codes have no characters that look alike', () => {

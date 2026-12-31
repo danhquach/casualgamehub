@@ -35,9 +35,15 @@ importers:
 
   apps/server:
     dependencies:
+      '@hub/game-sdk':
+        specifier: workspace:*
+        version: link:../../packages/game-sdk
       '@hub/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
+      '@hub/registry':
+        specifier: workspace:*
+        version: link:../../games/registry
       socket.io:
         specifier: ^4.8.4
         version: 4.8.4

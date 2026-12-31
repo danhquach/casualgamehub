@@ -44,7 +44,7 @@ e2e/              Playwright, multiple browser contexts
 Dependency rules, enforced by lint in CI:
 - `games/*` may import only `game-sdk` (and `game-testkit` in tests); never another game or an app.
 - `apps/*` reach games only through `games/registry`.
-- Only a game's server code may import its server code, so neither `./client` nor files it shares with the server can pull it in. This includes `import type`: put shared types in a shared file.
+- Only a game's server code may import its server code, so neither `./client` nor files it shares with the server can pull it in. This includes `import type`: put shared types in a shared file. Outside the game, only `games/registry/src/server.ts` and `apps/server` may reach it.
 - `games/registry` may import games and `game-sdk`; `packages/*` never import games or apps.
 
 Inside a game, server code lives in `src/server/` (or `src/server.ts`) and client code in `src/client/`. The lint rule is `tools/eslint/module-boundaries.js`.
@@ -108,7 +108,8 @@ LOBBY --host starts--> PLAYING --outcome--> RESULTS --rematch / change game--> L
 
 - Room code: 6 characters, no look-alikes; share link `#/r/<CODE>` (hash route, because Pages has no server-side routing). Creating and joining share one rate limit.
 - The host picks the game and settings, starts, and can kick. If the host leaves or is offline for 60 s, the longest-present online player becomes host and stays host. A kicked player cannot join that room again.
-- Joining during a match means spectating until the next one.
+- Everyone online when a match starts gets a seat. Joining during a match means spectating until the next one.
+- A player who leaves during a match loses their seat; the match keeps their name.
 - Players stay in the room between games.
 - On disconnect a player shows as offline and keeps their place, name and seat for 10 minutes. Then they count as having left.
 - During a match, the game's own deadlines decide what happens (e.g. poker checks or folds). Reconnecting restores the current view.
@@ -122,10 +123,10 @@ LOBBY --host starts--> PLAYING --outcome--> RESULTS --rematch / change game--> L
 
 ```
 client -> action {matchId, actionId, payload}
-server: check token and seat -> validate schema -> dedupe actionId
+server: check token and seat -> dedupe actionId -> validate schema
         -> applyAction -> version++ -> viewFor() per viewer
 client <- ack {ok | error}
-client <- view {matchId, version, view}      (older versions ignored)
+client <- view {matchId, version, now, view} (older versions ignored)
 ```
 
 Every message is a zod schema in `packages/protocol`. A rejected one gets a typed error (such as `invalid_message`, `rate_limited` or `room_full`) and the connection stays open. A connection is closed for a message over 16 KB, binary data or a flood of packets. Sockets are WebSocket only, and only from the origins in `ALLOWED_ORIGINS`.
@@ -135,6 +136,8 @@ Limits per IP address hold across connections: 40 open at once, one new connecti
 The server first sends its version, the commit it was built from. A page built from another commit stops there and asks the player to refresh.
 
 Actions for one room are processed one at a time. An exception in a game ends that match with an error screen; the room and the server survive.
+
+A deadline goes off once, and not after the game replaced it. A match that everyone left is over.
 
 ## 8. Games
 

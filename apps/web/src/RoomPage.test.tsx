@@ -30,7 +30,7 @@ const render = (problem: ErrorCode | null, players = [me], hostId = me.playerId)
   renderToStaticMarkup(
     <RoomPage
       me={me}
-      room={{ code: 'BCDFGH', hostId, players }}
+      room={{ code: 'BCDFGH', hostId, players, game: null, match: null }}
       problem={problem}
       onRetry={() => {}}
       onKick={() => Promise.resolve(true)}

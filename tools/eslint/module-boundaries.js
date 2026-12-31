@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 
 const GROUPS = ['apps', 'packages', 'games'];
 const REGISTRY = 'games/registry';
+const GAME_SERVER = 'apps/server';
 const GAME_SDK = 'packages/game-sdk';
 const GAME_TESTKIT = 'packages/game-testkit';
 
@@ -55,21 +56,19 @@ function resolveImport(root, file, specifier) {
 
 /** Returns the broken rule's message id, or null when the import is allowed. */
 function check(from, to, isTest) {
-  if (from.pkg === to.pkg) {
-    // Shared files are covered too, or client -> shared -> server would slip through.
-    const reachesServer = SERVER_ENTRY.test(to.inner) && !SERVER_ENTRY.test(from.inner);
-    return from.group === 'games' && from.pkg !== REGISTRY && reachesServer && !isTest
-      ? 'serverOnly'
-      : null;
-  }
+  // Shared files are covered too, or client -> shared -> server would slip through.
+  const reachesServer =
+    to.group === 'games' && SERVER_ENTRY.test(to.inner) && !SERVER_ENTRY.test(from.inner);
+  const serverOnly = reachesServer && !isTest && from.pkg !== GAME_SERVER ? 'serverOnly' : null;
+  if (from.pkg === to.pkg) return serverOnly;
   if (from.pkg === REGISTRY) {
-    return to.pkg === GAME_SDK || to.group === 'games' ? null : 'registryImports';
+    return to.pkg === GAME_SDK || to.group === 'games' ? serverOnly : 'registryImports';
   }
   if (from.group === 'games') {
     return to.pkg === GAME_SDK || (isTest && to.pkg === GAME_TESTKIT) ? null : 'gameImports';
   }
   if (from.group === 'apps') {
-    return to.group === 'games' && to.pkg !== REGISTRY ? 'appImports' : null;
+    return to.group === 'games' && to.pkg !== REGISTRY ? 'appImports' : serverOnly;
   }
   return to.group === 'packages' ? null : 'packageImports';
 }
@@ -93,7 +92,7 @@ export default {
         "A game may import only packages/game-sdk (and packages/game-testkit in tests), not '{{to}}'.",
       appImports: "Apps reach games only through games/registry, not '{{to}}'.",
       serverOnly:
-        "Only a game's server code may import its server code; the client bundle must not contain it.",
+        "Only server code may import a game's server code; the client bundle must not contain it.",
       registryImports: "The registry may import only games and packages/game-sdk, not '{{to}}'.",
       packageImports: "Shared packages must not import games or apps, not '{{to}}'.",
       dynamic: 'Import by plain string, so module boundaries can be checked.',
