@@ -39,3 +39,14 @@ Run from the repo root.
 | `games/registry` | The only place that lists games |
 
 `packages/*` and `games/*` are used directly as TypeScript source, so they have no build step.
+
+## Merging to main
+
+`main` is protected by the `protect-main` ruleset, with no exceptions:
+
+- Changes land through a pull request, by squash or merge commit.
+- The **Lint, test, build** check passes and the branch is up to date with `main`.
+- Review conversations are resolved.
+- No force-pushes, and `main` can't be deleted.
+
+Only admins can create or change `v*` release tags.

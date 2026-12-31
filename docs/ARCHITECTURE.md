@@ -119,12 +119,12 @@ Actions for one room are processed one at a time. An exception in a game ends th
 
 | Game | Players | Secret data | What it proves |
 |---|---|---|---|
-| Sea Battle (battleship-style) | 2 | Opponent's fleet | The contract, with the simplest rules |
-| Word Spies (codenames-style) | 4-10 | Key card (spymasters only) | Teams and roles |
+| Sea Battle (find the hidden fleet) | 2 | Opponent's fleet | The contract, with the simplest rules |
+| Word Spies (team word clues) | 4-10 | Key card (spymasters only) | Teams and roles |
 | Poker (no-limit hold'em, play chips) | 2-8 | Hole cards, deck | Timers, disconnects, complex rules |
 | Match-3 Battle | 2 | Upcoming gems | Real-time play and animation (detailed rules to come from the owner) |
 
-Naming: "Battleship" and "Codenames" are commercial product names and this repo is public, so the plan uses original names, art and word lists.
+Naming: this repo is public, so every game uses an original name, art and word list, and no commercial game is named.
 
 ## 9. Testing
 

@@ -1,0 +1,23 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # typescript-eslint does not support TypeScript 6.1 or later yet.
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
+      # Types follow the pinned Node version (.nvmrc).
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+    groups:
+      # One PR a week for routine bumps; majors still arrive one by one.
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # Keeps the SHA pins in .github/workflows/ci.yml current, with the version comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
