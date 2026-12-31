@@ -14,14 +14,21 @@ interface Member {
   player: Player;
   /** Null while the player is offline. */
   socket: HubSocket | null;
-  /** Gives up the player's place. Runs only while they are offline. */
-  removal?: NodeJS.Timeout;
+  /** Offline for so long that someone else should be host. */
+  away?: boolean;
+  /** For `away` and for giving up the player's place. Run only while they are offline. */
+  timers: NodeJS.Timeout[];
 }
 
 interface Room {
   code: string;
   /** By player id, longest in the room first. */
   members: Map<string, Member>;
+  hostId: string;
+  /** Ids of everyone who has been in the room. */
+  visited: Set<string>;
+  /** Ids of players who may not come back. */
+  kicked: Set<string>;
   /** Deletes the room. Runs only while nobody in it is online. */
   expiry?: NodeJS.Timeout;
 }
@@ -36,13 +43,22 @@ export class Rooms {
   /** Connections that already have a "disconnect" listener. */
   private readonly watched = new WeakSet<HubSocket>();
 
-  constructor(private readonly holdMs = 10 * 60_000) {}
+  constructor(
+    private readonly holdMs = 10 * 60_000,
+    private readonly hostAwayMs = 60_000,
+  ) {}
 
   create(socket: HubSocket, player: Player): string {
     let code: string;
     do code = randomCode();
     while (this.byCode.has(code));
-    const room: Room = { code, members: new Map() };
+    const room: Room = {
+      code,
+      members: new Map(),
+      hostId: player.playerId,
+      visited: new Set(),
+      kicked: new Set(),
+    };
     this.byCode.set(code, room);
     this.enter(socket, player, room);
     return code;
@@ -52,6 +68,7 @@ export class Rooms {
   join(socket: HubSocket, player: Player, code: string): void {
     const room = this.byCode.get(code);
     if (!room) throw new HubError('room_not_found');
+    if (room.kicked.has(player.playerId)) throw new HubError('kicked');
     const member = room.members.get(player.playerId);
     if (member?.socket === socket) return;
     if (!member && room.members.size >= MAX_ROOM_PLAYERS) throw new HubError('room_full');
@@ -61,11 +78,26 @@ export class Rooms {
   leave({ playerId }: Player): void {
     const room = this.byPlayer.get(playerId);
     if (!room) return;
-    clearTimeout(room.members.get(playerId)?.removal);
+    room.members.get(playerId)?.timers.forEach(clearTimeout);
     room.members.delete(playerId);
     this.byPlayer.delete(playerId);
     this.expireIfDeserted(room);
     announce(room);
+  }
+
+  /**
+   * Removes a player for good. Only the host may, and not themselves. Also works on a player
+   * who has just left, so leaving first is no way around it.
+   */
+  kick(host: Player, playerId: string): void {
+    const room = this.byPlayer.get(host.playerId);
+    if (room?.hostId !== host.playerId) throw new HubError('not_host');
+    if (playerId === host.playerId || !room.visited.has(playerId)) return;
+    room.kicked.add(playerId);
+    const member = room.members.get(playerId);
+    if (!member) return;
+    member.socket?.emit('kicked', { code: room.code });
+    this.leave(member.player);
   }
 
   /** Shows the player's new name to everyone in their room, if they are in one. */
@@ -89,9 +121,14 @@ export class Rooms {
     room.expiry = undefined;
 
     const member = room.members.get(playerId);
-    clearTimeout(member?.removal);
+    member?.timers.forEach(clearTimeout);
     // Setting an existing key keeps the player's position.
-    room.members.set(playerId, { player: member?.player ?? withUniqueName(room, player), socket });
+    room.members.set(playerId, {
+      player: member?.player ?? withUniqueName(room, player),
+      socket,
+      timers: [],
+    });
+    room.visited.add(playerId);
     this.byPlayer.set(playerId, room);
     announce(room);
   }
@@ -102,7 +139,13 @@ export class Rooms {
     // Not if the player left, or is back on a newer connection.
     if (!room || member?.socket !== socket) return;
     member.socket = null;
-    member.removal = startTimer(() => this.leave(player), this.holdMs);
+    member.timers = [
+      startTimer(() => {
+        member.away = true;
+        if (room.hostId === player.playerId) announce(room);
+      }, this.hostAwayMs),
+      startTimer(() => this.leave(player), this.holdMs),
+    ];
     this.expireIfDeserted(room);
     announce(room);
   }
@@ -128,10 +171,22 @@ function withUniqueName({ members }: Room, player: Player): Player {
   return { ...player, name };
 }
 
-function announce({ code, members }: Room): void {
+/** If the host left or is away, makes the longest-present online player host. */
+function chooseHost(room: Room): void {
+  const host = room.members.get(room.hostId);
+  if (host && !host.away) return;
+  // With nobody online, the next player to come online is chosen then.
+  const next = [...room.members.values()].find((member) => member.socket);
+  if (next) room.hostId = next.player.playerId;
+}
+
+/** Sends the room to everyone in it. Call after every change. */
+function announce(room: Room): void {
+  chooseHost(room);
+  const { code, hostId, members } = room;
   const all = [...members.values()];
   const players = all.map(({ player, socket }) => ({ ...player, online: socket !== null }));
-  for (const { socket } of all) socket?.emit('room', { code, players });
+  for (const { socket } of all) socket?.emit('room', { code, hostId, players });
 }
 
 function randomCode(): string {

@@ -26,6 +26,8 @@ export const roomCodeSchema = z
 /** What everyone in a room may know about it. */
 export const roomSchema = z.strictObject({
   code: roomCodeSchema,
+  /** The player who runs the room. Always one of `players`. */
+  hostId: playerSchema.shape.playerId,
   /** Longest in the room first. */
   players: z.array(roomPlayerSchema).max(MAX_ROOM_PLAYERS),
 });

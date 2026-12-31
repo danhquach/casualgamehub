@@ -39,6 +39,8 @@ export interface Hub {
   rename(name: string): Promise<boolean>;
   /** Makes a room, joins it and gives its code, or null if that failed. */
   createRoom(): Promise<string | null>;
+  /** Removes a player from the room for good. Host only. False if that failed. */
+  kick(playerId: string): Promise<boolean>;
   /** Joins the room with this code, or leaves the room for null. Rejoins it after a reconnect. */
   goTo(code: string | null): void;
   close(): void;
@@ -161,21 +163,29 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     else console.warn('The server sent a room this page does not understand');
   });
 
+  socket.on('kicked', ({ code }) => {
+    if (code === wanted) update({ room: null, problem: 'kicked' });
+  });
+
+  /** For requests that only succeed or fail. The change itself comes in a message or the reply. */
+  async function attempt(work: () => Promise<void>): Promise<boolean> {
+    if (state.status !== 'online') return false;
+    try {
+      await work();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   return {
     reconnect() {
       claimPlayer();
       set({ status: 'connecting' });
       socket.connect();
     },
-    async rename(name) {
-      if (state.status !== 'online') return false;
-      try {
-        update(await request('rename', { name }));
-        return true;
-      } catch {
-        return false;
-      }
-    },
+    rename: (name) => attempt(async () => update(await request('rename', { name }))),
+    kick: (playerId) => attempt(async () => void (await request('kickPlayer', { playerId }))),
     async createRoom() {
       if (creating || state.status !== 'online') return null;
       creating = true;

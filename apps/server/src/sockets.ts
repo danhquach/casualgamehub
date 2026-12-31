@@ -72,6 +72,10 @@ function createHandlers(roomLimit: RateLimit, renameLimit: RateLimit): Handlers 
       rooms.leave(identities.playerOf(socket));
       return {};
     },
+    kickPlayer: (socket, { playerId }) => {
+      rooms.kick(identities.playerOf(socket), playerId);
+      return {};
+    },
     ping: () => ({}),
   };
 }
@@ -94,6 +98,8 @@ const errorText: Record<ErrorCode, string> = {
   no_player: 'Say hello first',
   room_not_found: 'No such room',
   room_full: 'The room is full',
+  not_host: 'Only the host can do this',
+  kicked: 'The host removed this player from the room',
 };
 
 export function attachSockets(

@@ -11,14 +11,27 @@ const me: RoomPlayer = {
   online: true,
 };
 
-const render = (problem: ErrorCode | null, players: RoomPlayer[] = [me]) =>
+const other: RoomPlayer = {
+  ...me,
+  playerId: '00000000-0000-4000-8000-000000000002',
+  name: 'Calm Fox',
+};
+
+const render = (problem: ErrorCode | null, players = [me], hostId = me.playerId) =>
   renderToStaticMarkup(
-    <RoomPage me={me} room={{ code: 'BCDFGH', players }} problem={problem} onRetry={() => {}} />,
+    <RoomPage
+      me={me}
+      room={{ code: 'BCDFGH', hostId, players }}
+      problem={problem}
+      onRetry={() => {}}
+      onKick={() => Promise.resolve(true)}
+    />,
   );
 
 test.each<[ErrorCode, string]>([
   ['room_not_found', 'This room does not exist.'],
   ['room_full', 'This room is full.'],
+  ['kicked', 'The host removed you from this room.'],
   ['rate_limited', 'Too many tries.'],
   ['internal', 'Something went wrong.'],
 ])('%s shows a clear message instead of the room', (problem, message) => {
@@ -30,6 +43,14 @@ test.each<[ErrorCode, string]>([
 test('players without a connection are marked', () => {
   expect(render(null)).not.toContain('offline');
   expect(render(null, [{ ...me, online: false }])).toContain('offline');
+});
+
+test('the host is marked, and only the host can remove others', () => {
+  const asHost = render(null, [me, other]);
+  expect(asHost.match(/– host/g)).toHaveLength(1);
+  expect(asHost).toContain('Remove Calm Fox');
+  expect(asHost).not.toContain('Remove Brave Otter');
+  expect(render(null, [me, other], other.playerId)).not.toContain('Remove');
 });
 
 test('names are shown as text', () => {

@@ -26,6 +26,11 @@ export const clientMessages = {
   /** Joins a room, leaving the one the player was in. */
   joinRoom: { data: z.strictObject({ code: roomCodeSchema }), reply: z.strictObject({}) },
   leaveRoom: { data: z.strictObject({}), reply: z.strictObject({}) },
+  /** Host only. Removes a player for good: they cannot join this room again. */
+  kickPlayer: {
+    data: z.strictObject({ playerId: playerSchema.shape.playerId }),
+    reply: z.strictObject({}),
+  },
   ping: { data: z.strictObject({}), reply: z.strictObject({}) },
 } satisfies Record<string, { data: z.ZodType; reply: z.ZodType }>;
 
@@ -38,6 +43,8 @@ export const errorSchema = z.strictObject({
     'no_player',
     'room_not_found',
     'room_full',
+    'not_host',
+    'kicked',
   ]),
   /** Fixed text for developers. Never contains anything the client sent. */
   message: z.string(),
@@ -51,6 +58,8 @@ export const serverMessages = {
   replaced: z.strictObject({}),
   /** The whole room, sent to everyone in it on every change. A player who joins gets it too. */
   room: roomSchema,
+  /** The host removed this player from the room. */
+  kicked: z.strictObject({ code: roomCodeSchema }),
 } satisfies Record<string, z.ZodType>;
 
 export type ProtocolError = z.infer<typeof errorSchema>;
