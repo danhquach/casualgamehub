@@ -1,4 +1,5 @@
 // With its extension, because Node loads this file directly for the Vite and Playwright configs.
+export * from './game.ts';
 export * from './messages.ts';
 export * from './name.ts';
 export * from './player.ts';

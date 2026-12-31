@@ -9,7 +9,13 @@ const me: Player = {
   color: 'teal',
   avatar: 'otter',
 };
-const room = (code: string): Room => ({ code, hostId: me.playerId, players: [{ ...me, online: true }] });
+const room = (code: string): Room => ({
+  code,
+  hostId: me.playerId,
+  players: [{ ...me, online: true }],
+  game: null,
+  match: null,
+});
 
 interface Request {
   name: ClientMessage;

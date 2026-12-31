@@ -14,6 +14,7 @@ import { Server, type DefaultEventsMap, type Socket } from 'socket.io';
 import { addressOf } from './address';
 import { ADDRESS_LIMITS, AddressLimits, type AddressLimitOptions } from './address-limits';
 import { HubError } from './hub-error';
+import type { Game } from './match';
 import { Identities } from './identities';
 import { RateLimiter, type RateLimit } from './rate-limiter';
 import { Rooms } from './rooms';
@@ -52,6 +53,8 @@ export interface SocketOptions {
   clientIpHeader?: string;
   /** Null for no limits per address. */
   addressLimits?: AddressLimitOptions | null;
+  /** Every game players can choose. */
+  games?: readonly Game[];
   /** Replaces some of the handlers, for tests. */
   handlers?: Partial<Handlers>;
   /** Messages over this limit are rejected with `rate_limited`. */
@@ -70,9 +73,10 @@ function createHandlers(
   roomLimit: RateLimit,
   renameLimit: RateLimit,
   addresses: AddressLimits | null,
+  games: readonly Game[],
 ): Handlers {
   const identities = new Identities();
-  const rooms = new Rooms();
+  const rooms = new Rooms(undefined, undefined, undefined, games);
   const roomLimiter = limiterPerConnection(roomLimit);
   const renameLimiter = limiterPerConnection(renameLimit);
 
@@ -109,6 +113,18 @@ function createHandlers(
       rooms.kick(identities.playerOf(socket), playerId);
       return {};
     },
+    chooseGame: (socket, { game }) => {
+      rooms.chooseGame(identities.playerOf(socket), game);
+      return {};
+    },
+    startMatch: (socket) => {
+      rooms.startMatch(identities.playerOf(socket));
+      return {};
+    },
+    action: (socket, action) => {
+      rooms.act(identities.playerOf(socket), action);
+      return {};
+    },
     ping: () => ({}),
   };
 }
@@ -133,6 +149,11 @@ const errorText: Record<ErrorCode, string> = {
   room_full: 'The room is full',
   not_host: 'Only the host can do this',
   kicked: 'The host removed this player from the room',
+  player_count: 'The game is not for this many players',
+  match_running: 'Not during a match',
+  no_match: 'No such match, or it is over',
+  not_seated: 'Only players in the match can do this',
+  refused: 'Not allowed now',
 };
 
 export function attachSockets(
@@ -142,6 +163,7 @@ export function attachSockets(
     version,
     clientIpHeader,
     addressLimits = ADDRESS_LIMITS,
+    games = [],
     handlers: overrides,
     messageLimit = { burst: 20, perSecond: 10 },
     roomLimit = { burst: 10, perSecond: 0.5 },
@@ -187,7 +209,7 @@ export function attachSockets(
     });
   });
 
-  const handlers = { ...createHandlers(roomLimit, renameLimit, addresses), ...overrides };
+  const handlers = { ...createHandlers(roomLimit, renameLimit, addresses, games), ...overrides };
   const messageLimiter = limiterPerConnection(messageLimit);
 
   io.on('connection', (socket) => {
@@ -204,8 +226,8 @@ export function attachSockets(
       // Socket.IO appends this function when the client asked for an acknowledgement.
       const ack = typeof args.at(-1) === 'function' ? (args.pop() as (r: unknown) => void) : null;
 
-      const reject = (code: ErrorCode) => {
-        const error = { code, message: errorText[code] };
+      const reject = (code: ErrorCode, message = errorText[code]) => {
+        const error = { code, message };
         if (ack) ack({ ok: false, error });
         else socket.emit('rejected', error);
       };
@@ -218,7 +240,7 @@ export function attachSockets(
       run(handlers, socket, name, parsed.data).then(
         (data) => ack?.({ ok: true, data }),
         (error: unknown) => {
-          if (error instanceof HubError) return reject(error.code);
+          if (error instanceof HubError) return reject(error.code, error.reason);
           console.error(`Handler for "${name}" failed:`, error);
           reject('internal');
         },

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { chosenGameSchema, matchSchema } from './game.ts';
 import { nameSchema } from './name.ts';
 import { playerSchema, tokenSchema } from './player.ts';
 import { roomCodeSchema, roomSchema } from './room.ts';
@@ -31,6 +32,23 @@ export const clientMessages = {
     data: z.strictObject({ playerId: playerSchema.shape.playerId }),
     reply: z.strictObject({}),
   },
+  /** Host only, and not during a match. Also closes the results of the last match. */
+  chooseGame: {
+    data: z.strictObject({ game: chosenGameSchema.nullable() }),
+    reply: z.strictObject({}),
+  },
+  /** Host only. Everyone online plays the chosen game. */
+  startMatch: { data: z.strictObject({}), reply: z.strictObject({}) },
+  /** A move in a match. The game checks the payload. */
+  action: {
+    data: z.strictObject({
+      matchId: matchSchema.shape.matchId,
+      /** New for every action. Sending one twice does it once. */
+      actionId: z.uuid(),
+      payload: z.unknown(),
+    }),
+    reply: z.strictObject({}),
+  },
   ping: { data: z.strictObject({}), reply: z.strictObject({}) },
 } satisfies Record<string, { data: z.ZodType; reply: z.ZodType }>;
 
@@ -45,8 +63,16 @@ export const errorSchema = z.strictObject({
     'room_full',
     'not_host',
     'kicked',
+    'player_count',
+    'match_running',
+    'no_match',
+    'not_seated',
+    'refused',
   ]),
-  /** Fixed text for developers. Never contains anything the client sent. */
+  /**
+   * Fixed text. For `refused`, the game's reason to show to the player; otherwise for developers.
+   * Never contains anything the client sent.
+   */
   message: z.string(),
 });
 
@@ -63,6 +89,15 @@ export const serverMessages = {
   replaced: z.strictObject({}),
   /** The whole room, sent to everyone in it on every change. A player who joins gets it too. */
   room: roomSchema,
+  /** The match as this player may see it, sent on every change and when they join or come back. */
+  view: z.strictObject({
+    matchId: matchSchema.shape.matchId,
+    /** Goes up with every change. Ignore a view older than the last one. */
+    version: z.int().min(0),
+    /** The server's clock, in milliseconds since 1970. */
+    now: z.int(),
+    view: z.unknown(),
+  }),
   /** The host removed this player from the room. */
   kicked: z.strictObject({ code: roomCodeSchema }),
 } satisfies Record<string, z.ZodType>;

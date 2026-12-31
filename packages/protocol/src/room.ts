@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { chosenGameSchema, matchSchema } from './game.ts';
 import { playerSchema } from './player.ts';
 
 /** A player as the others in the room see them. */
@@ -30,6 +31,10 @@ export const roomSchema = z.strictObject({
   hostId: playerSchema.shape.playerId,
   /** Longest in the room first. */
   players: z.array(roomPlayerSchema).max(MAX_ROOM_PLAYERS),
+  /** For the next match. */
+  game: chosenGameSchema.nullable(),
+  /** The match being played, or the last one until the host chooses a game again. */
+  match: matchSchema.nullable(),
 });
 
 export type RoomPlayer = z.infer<typeof roomPlayerSchema>;
