@@ -89,6 +89,7 @@ Do not use Render's own rollback button: it changes only the server, and players
 | `packages/game-sdk` | The contract between the hub and a game |
 | `packages/game-testkit` | Checks that a game keeps to the contract |
 | `games/registry` | The only place that lists games |
+| `games/sea-battle` | Find the hidden fleet, for two players |
 | `e2e` | Browser tests with several players |
 | `tools/eslint` | The lint rule that keeps modules separate |
 
