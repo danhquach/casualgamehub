@@ -12,7 +12,8 @@
     "build": "pnpm -r run build",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "pnpm -r run typecheck",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "pnpm build && pnpm --filter @hub/e2e e2e"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
