@@ -4,6 +4,9 @@ import type { Category } from './cards.ts';
 
 /** What the rules and the screen share. */
 
+/** After this many missed turns in a row, a player who is online is out, like one who left. */
+export const MAX_MISSED_TURNS = 20;
+
 /** More chips than there are on any table. */
 const MAX_CHIPS = 1_000_000;
 
@@ -13,8 +16,12 @@ export const actionSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('call') }),
   /** A bet or a raise. `to` is what the player will have bet in this round, not what they add. */
   z.strictObject({ type: z.literal('raise'), to: z.int().min(1).max(MAX_CHIPS) }),
+  /** From someone who missed turns: they get the full time again. */
+  z.strictObject({ type: z.literal('back') }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
+/** What a player can do when it is their turn. */
+export type Move = Exclude<Action, { type: 'back' }>;
 
 export type Street = 'preflop' | 'flop' | 'turn' | 'river';
 
@@ -26,6 +33,11 @@ export interface Options {
   raise: { min: number; max: number } | null;
 }
 
+export interface Blinds {
+  small: number;
+  big: number;
+}
+
 export interface Pot {
   amount: number;
   /** Who can win it, and after the hand who did. */
@@ -34,6 +46,10 @@ export interface Pot {
 
 export interface PlayerView {
   seat: SeatId;
+  /** Their place in the final standings, or null while they play. */
+  place: number | null;
+  /** Offline, or missed turns. They only get a short time for each turn. */
+  away: boolean;
   /** The chips in front of them, without the bet. */
   stack: number;
   /** What they bet in this round. */
@@ -49,9 +65,17 @@ export interface PlayerView {
 
 /** What a player or spectator may know. */
 export interface View {
-  /** In the order of play. The first is left of the dealer button. */
+  /** "result" is the break after a hand. */
+  phase: 'playing' | 'result' | 'over';
+  /** Counts from 1. */
+  handNumber: number;
+  /** Everyone who was there at the start, in the order around the table. */
   players: PlayerView[];
+  /** May be the place of someone who is out. */
   button: SeatId;
+  blinds: Blinds;
+  /** When they double, from the next hand on. Null if they do not. */
+  blindsDoubleAt: number | null;
   street: Street;
   board: number[];
   /** Without the bets of this round. Once the hand is over, what was won. */
@@ -59,5 +83,6 @@ export interface View {
   /** Null once the hand is over. */
   turn: SeatId | null;
   options: Options | null;
+  /** When the turn or the break ends. */
   endsAt: number | null;
 }
