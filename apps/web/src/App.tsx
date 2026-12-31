@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { TimeLeft } from '@hub/game-sdk/ui';
 import { ConnectionStatus } from './ConnectionStatus';
 import { Home } from './Home';
 import { connectToHub, type Hub, type HubState } from './hub';
@@ -45,6 +46,7 @@ export function App() {
         <h1>Casual Game Hub</h1>
         <div className="card">
           <p role="status">
+            {state.lostRoom && 'The server was restarted, so your room is gone. '}
             There is a new version. Refresh the page to go on. If you still see this afterwards, wait
             a minute and refresh again.
           </p>
@@ -63,6 +65,14 @@ export function App() {
     <main>
       <h1>Casual Game Hub</h1>
       <ConnectionStatus key={state.status} status={state.status} />
+      {room && 'closesAt' in state && state.closesAt !== null && (
+        <section className="card closing">
+          <p role="alert">
+            The server restarts soon, and this room then ends. Do not reload the page.
+          </p>
+          <TimeLeft endsAt={state.closesAt} now={Date.now} />
+        </section>
+      )}
       {'me' in state && (
         // Disables everything in it, and keeps text the player is typing.
         <fieldset disabled={state.status === 'reconnecting'}>

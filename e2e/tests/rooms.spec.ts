@@ -66,7 +66,7 @@ for (const code of ['BCDFGH', 'nope', '%3Cimg%20src=x%3E']) {
   test(`a link to an unknown room says so: ${code}`, async ({ openPlayers }) => {
     const [page] = await openPlayers(1);
     await page.goto(`./#/r/${code}`);
-    await expect(page.getByRole('alert')).toContainText('This room does not exist.');
+    await expect(page.getByRole('alert')).toContainText('This room does not exist');
 
     await page.getByRole('button', { name: 'Back to home' }).click();
     await expect(page.getByRole('button', { name: 'Create a room' })).toBeVisible();

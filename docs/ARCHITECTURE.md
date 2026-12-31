@@ -185,6 +185,7 @@ Naming: this repo is public, so every game uses an original name, art and word l
 - **Contract (testkit), every game:** state survives a JSON round trip; replay is deterministic; illegal actions change nothing; and **no-leak**: changing only another player's secret must not change my view.
 - **Integration:** real sockets for join, rename, reconnect, kick, host change.
 - **Security:** attacks on every game over real sockets, and a check of every packet that players and spectators get (`apps/server/src/security.test.ts`). Known vulnerabilities in dependencies are checked for every change and once a week (`audit.yml`).
+- **Load:** 50 rooms with 4 players each, and thousands of rooms that come and go (`docs/LOAD_TEST.md`). Run by hand, as a busy CI machine makes the times useless.
 - **E2E:** Playwright with 2-4 browser contexts playing a full match of each game.
 - CI blocks merge on lint, types, unit, contract and E2E.
 
@@ -194,6 +195,6 @@ Naming: this repo is public, so every game uses an original name, art and word l
 |---|---|
 | Secrets leak to a client | `viewFor` as single exit, plus the no-leak contract test |
 | Contract does not fit later games | Built alongside Sea Battle; reviewed before the second game starts |
-| Deploy kills live games | Accepted in v1; players get a warning banner. State is JSON, so persistence can be added later |
+| Deploy kills live games | Accepted in v1; the old server warns players and goes on for up to 5 minutes while someone is in a room. State is JSON, so persistence can be added later |
 | Match-3 feels laggy | Animate the swap immediately, reconcile with the server; measured in its own ticket |
 | Render sleeps when idle | WebSocket messages count as traffic, so active games stay up; the client shows a "waking up the server" screen |

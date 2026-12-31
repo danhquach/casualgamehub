@@ -100,13 +100,13 @@ test('after a lost connection, keeps showing the room and joins it again', async
   socket.emit('room', room('BCDFGH'));
   await answer('joinRoom', ok());
   socket.drop();
-  expect(last()).toEqual({ status: 'reconnecting', me, room: room('BCDFGH'), view: null, problem: null });
+  expect(last()).toEqual({ status: 'reconnecting', me, room: room('BCDFGH'), view: null, problem: null, closesAt: null });
   socket.emit('connect_error');
   expect(last()).toMatchObject({ status: 'reconnecting' });
 
   socket.connect();
   await sayHello();
-  expect(last()).toEqual({ status: 'online', me, room: room('BCDFGH'), view: null, problem: null });
+  expect(last()).toEqual({ status: 'online', me, room: room('BCDFGH'), view: null, problem: null, closesAt: null });
   expect(socket.requests).toMatchObject([{ name: 'joinRoom', data: { code: 'BCDFGH' } }]);
 });
 
@@ -124,6 +124,38 @@ test('errors from while it is offline are reported after joining again', async (
     { name: 'joinRoom' },
     { name: 'reportError', data: { error: expect.stringContaining('broken page') } },
   ]);
+});
+
+test('knows when the server stops, until it is connected to another one', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(5_000_000);
+  const { hub, last } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', ok());
+  socket.emit('room', room('BCDFGH'));
+  for (const data of [null, {}, { msLeft: -1 }, { msLeft: '5' }]) socket.emit('closing', data);
+  expect(last()).toMatchObject({ closesAt: null });
+  socket.emit('closing', { msLeft: 60_000 });
+  expect(last()).toMatchObject({ room: { code: 'BCDFGH' }, closesAt: 5_060_000 });
+
+  // The same server again. It says so right after the version.
+  socket.drop();
+  socket.connect();
+  socket.emit('version', { version: 'dev' });
+  socket.emit('closing', { msLeft: 30_000 });
+  await sayHello();
+  expect(last()).toMatchObject({ status: 'online', closesAt: 5_030_000 });
+  await answer('joinRoom', ok());
+
+  socket.drop();
+  socket.connect();
+  socket.emit('version', { version: 'dev' });
+  await sayHello();
+  expect(last()).toMatchObject({ status: 'online', closesAt: null });
+
+  socket.drop();
+  socket.connect();
+  socket.emit('version', { version: 'newer' });
+  expect(last()).toEqual({ status: 'outdated', lostRoom: true });
 });
 
 test('without a first connection, keeps connecting', () => {
@@ -145,7 +177,7 @@ test('with a server of another version, asks for a refresh and stops', async () 
   socket.connect();
   socket.emit('version', { version: 'newer' });
   await settle();
-  expect(states.at(-1)).toEqual({ status: 'outdated' });
+  expect(states.at(-1)).toEqual({ status: 'outdated', lostRoom: false });
   expect(socket.connected).toBe(false);
   expect(localStorage.getItem('hub.token')).toBeNull();
   expect(await hub.createRoom()).toBeNull();
@@ -186,7 +218,7 @@ test('going elsewhere while reconnecting clears the old problem', async () => {
   await answer('joinRoom', error('room_not_found'));
   socket.drop();
   hub.goTo('GHJKMN');
-  expect(last()).toEqual({ status: 'reconnecting', me, room: null, view: null, problem: null });
+  expect(last()).toEqual({ status: 'reconnecting', me, room: null, view: null, problem: null, closesAt: null });
 });
 
 test('an answer to an earlier leave does not hide a later one that got lost', async () => {

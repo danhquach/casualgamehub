@@ -61,7 +61,7 @@ When a test fails, its trace and screenshots are in `e2e/test-results`. In CI, d
 
 Every merge to `main` goes live once all checks pass: first the server on Render, then the client on GitHub Pages, then a browser test creates and joins a room on the live site. The client and server carry the commit they were built from. A page that does not match the server asks the player to refresh.
 
-A server deploy ends all open rooms. The free plan also stops the server after 15 minutes without players; the first visitor then waits about a minute.
+A server deploy ends all open rooms. Players in a room see a warning with the time left, up to about 5 minutes, and can finish their match on the old server, as long as they do not reload the page or lose the connection. The time is `SHUTDOWN_SECONDS` in `render.yaml`. The free plan also stops the server after 15 minutes without players; the first visitor then waits about a minute.
 
 ### Set up once
 

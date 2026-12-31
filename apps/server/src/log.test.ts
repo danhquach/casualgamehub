@@ -65,7 +65,7 @@ test('tokens are taken out of text', () => {
   expect(withoutTokens(`Error: "${token}" at /${token}/x?t=${token}`)).toBe(
     'Error: "[token]" at /[token]/x?t=[token]',
   );
-  for (const start of ['?t=%22', 'token%3D', '\\n']) {
+  for (const start of ['?t=%22', 'token%3D', '\\u0022', '\\n']) {
     expect(withoutTokens(`${start}${token}`)).toBe(`${start}[token]`);
   }
   const text = 'TypeError: x is not a function\n at https://play.example/index-Cx8_abcd.js:1:22';

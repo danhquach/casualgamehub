@@ -12,6 +12,8 @@ export interface Config {
   clientIpHeader?: string;
   /** Whether to limit how much one address can do. Off for browser tests: they share one. */
   limitAddresses: boolean;
+  /** How long players can go on after the server was asked to stop. */
+  shutdownMs: number;
 }
 
 /** Reads the environment. Throws on a bad value, so a typo stops the deploy instead of locking players out. */
@@ -22,6 +24,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     version: env.RENDER_GIT_COMMIT || DEV_VERSION,
     clientIpHeader: env.CLIENT_IP_HEADER ? parseHeader(env.CLIENT_IP_HEADER) : undefined,
     limitAddresses: env.ADDRESS_LIMITS ? parseSwitch(env.ADDRESS_LIMITS) : true,
+    shutdownMs: env.SHUTDOWN_SECONDS ? parseSeconds(env.SHUTDOWN_SECONDS) * 1000 : 0,
   };
 }
 
@@ -46,6 +49,13 @@ function parseSwitch(value: string): boolean {
     throw new Error(`ADDRESS_LIMITS: "${value}" is not "on" or "off"`);
   }
   return value === 'on';
+}
+
+function parseSeconds(value: string): number {
+  if (!/^\d{1,3}$/.test(value)) {
+    throw new Error(`SHUTDOWN_SECONDS: "${value}" is not a number from 0 to 999`);
+  }
+  return Number(value);
 }
 
 function parseOrigins(list: string): string[] {

@@ -38,7 +38,11 @@ export type HubState =
   /** Not connected yet. Keeps trying. */
   | { status: 'connecting' }
   /** The server is another version than this page, which must be loaded again. */
-  | { status: 'outdated' }
+  | {
+      status: 'outdated';
+      /** The player was in a room, which is gone. */
+      lostRoom: boolean;
+    }
   /** This player is now in another tab. */
   | { status: 'replaced' }
   | {
@@ -51,6 +55,8 @@ export type HubState =
       view: MatchView | null;
       /** Why the last attempt to create or join a room failed. */
       problem: ErrorCode | null;
+      /** When the server stops, on the clock of this device. */
+      closesAt: number | null;
     };
 
 export interface Hub {
@@ -106,6 +112,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
   let leaves = 0;
   /** How far the server's clock is ahead of the one of this device. */
   let clockAhead = 0;
+  let closesAt: number | null = null;
 
   function set(next: HubState) {
     state = next;
@@ -117,6 +124,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     room?: Room | null;
     view?: MatchView | null;
     problem?: ErrorCode | null;
+    closesAt?: number | null;
   }) {
     if ('me' in state) set({ ...state, ...change });
   }
@@ -138,20 +146,20 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
   }
 
   /** Also keeps Socket.IO from connecting again, which would take the player back. */
-  function stop(status: 'replaced' | 'outdated') {
+  function stop(next: HubState) {
     socket.disconnect();
-    set({ status });
+    set(next);
   }
 
   async function sayHello() {
-    if (!ownsPlayer()) return stop('replaced');
+    if (!ownsPlayer()) return stop({ status: 'replaced' });
     const { token, me } = await request('hello', { token: loadToken() });
     // A newer tab opened meanwhile. Its token must not be overwritten.
-    if (!ownsPlayer()) return stop('replaced');
+    if (!ownsPlayer()) return stop({ status: 'replaced' });
     saveToken(token);
     // Shown until the server sends the room again.
     const { room, view } = 'room' in state ? state : { room: null, view: null };
-    set({ status: 'online', me, room, view, problem: null });
+    set({ status: 'online', me, room, view, problem: null, closesAt });
     if (leaving) leave();
     if (wanted !== null) void join(wanted);
     // After joining, so the log has the room. Nothing to do about a report that fails.
@@ -206,9 +214,17 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
   socket.on('connect_error', disconnected);
   socket.on('disconnect', disconnected);
   socket.on('version', (data) => {
-    if (data.version !== version) stop('outdated');
+    closesAt = null;
+    if (data.version === version) return;
+    stop({ status: 'outdated', lostRoom: 'room' in state && state.room !== null });
   });
-  socket.on('replaced', () => stop('replaced'));
+  socket.on('closing', (data) => {
+    const parsed = serverMessages.closing.safeParse(data);
+    if (!parsed.success) return;
+    closesAt = Date.now() + parsed.data.msLeft;
+    update({ closesAt });
+  });
+  socket.on('replaced', () => stop({ status: 'replaced' }));
   socket.on('room', (data) => {
     const room = serverMessages.room.safeParse(data);
     if (room.success) update({ room: room.data });

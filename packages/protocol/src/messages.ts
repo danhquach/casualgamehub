@@ -108,6 +108,8 @@ export const serverMessages = {
     now: z.int(),
     view: z.unknown(),
   }),
+  /** The server stops then, and all rooms with it. A new one starts, or runs already. */
+  closing: z.strictObject({ msLeft: z.int().min(0) }),
   /** The host removed this player from the room. */
   kicked: z.strictObject({ code: roomCodeSchema }),
 } satisfies Record<string, z.ZodType>;

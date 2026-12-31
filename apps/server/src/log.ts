@@ -72,5 +72,5 @@ function plainText(json: string): string {
 
 /** Replaces what looks like a session token, also after an escaped character of a URL or of JSON. */
 export function withoutTokens(text: string): string {
-  return text.replace(/(?<=^|[^\w-]|%[0-9a-f]{2}|\\[nrt])[\w-]{22}(?![\w-])/gi, '[token]');
+  return text.replace(/(?<=^|[^\w-]|%[0-9a-f]{2}|\\[nrt]|\\u[0-9a-f]{4})[\w-]{22}(?![\w-])/gi, '[token]');
 }
