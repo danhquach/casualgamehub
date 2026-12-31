@@ -1,10 +1,19 @@
 import { z } from 'zod';
+import { playerSchema, tokenSchema } from './player.ts';
 
 /**
  * Every message a client can send: `data` is what it sends, `reply` is what a
  * successful acknowledgement carries. Use `z.strictObject`, so unknown keys are rejected.
  */
 export const clientMessages = {
+  /**
+   * The first message on every connection. The token is the one from last time, or null.
+   * Any string is accepted: one the server does not know gets a new identity.
+   */
+  hello: {
+    data: z.strictObject({ token: z.string().nullable() }),
+    reply: z.strictObject({ token: tokenSchema, me: playerSchema }),
+  },
   ping: { data: z.strictObject({}), reply: z.strictObject({}) },
 } satisfies Record<string, { data: z.ZodType; reply: z.ZodType }>;
 
@@ -18,6 +27,8 @@ export const errorSchema = z.strictObject({
 export const serverMessages = {
   /** Sent instead of an acknowledgement when a rejected message did not ask for one. */
   rejected: errorSchema,
+  /** The same player connected somewhere else. The server then closes this connection. */
+  replaced: z.strictObject({}),
 } satisfies Record<string, z.ZodType>;
 
 export type ProtocolError = z.infer<typeof errorSchema>;

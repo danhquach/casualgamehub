@@ -23,6 +23,8 @@ The server reads two environment variables:
 | `PORT` | Port to listen on | `3001` |
 | `ALLOWED_ORIGINS` | Sites that may connect, separated by commas, such as `https://example.com` | `http://localhost:5173,http://localhost:4173` |
 
+Never set `DEBUG` on a live server: Socket.IO would then log every message, including players' secret tokens.
+
 ## Scripts
 
 Run from the repo root.

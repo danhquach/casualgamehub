@@ -11,6 +11,7 @@ import {
   type ServerToClientEvents,
 } from '@hub/protocol';
 import { Server, type Socket } from 'socket.io';
+import { Identities } from './identities';
 import { RateLimiter, type RateLimit } from './rate-limiter';
 
 export type HubServer = Server<ClientToServerEvents, ServerToClientEvents>;
@@ -26,7 +27,8 @@ export type Handlers = {
 
 export interface SocketOptions {
   allowedOrigins: readonly string[];
-  handlers?: Handlers;
+  /** Replaces some of the handlers, for tests. */
+  handlers?: Partial<Handlers>;
   /** Messages over this limit are rejected with `rate_limited`. */
   messageLimit?: RateLimit;
   /** A connection over this limit is closed. Counts every packet, including ones that never become a message. */
@@ -35,9 +37,13 @@ export interface SocketOptions {
 
 export const MAX_PAYLOAD_BYTES = 16 * 1024;
 
-const defaultHandlers: Handlers = {
-  ping: () => ({}),
-};
+function createHandlers(): Handlers {
+  const identities = new Identities();
+  return {
+    hello: (socket, { token }) => identities.hello(socket, token),
+    ping: () => ({}),
+  };
+}
 
 const errorText: Record<ErrorCode, string> = {
   unknown_message: 'Unknown message',
@@ -50,7 +56,7 @@ export function attachSockets(
   http: HttpServer,
   {
     allowedOrigins,
-    handlers = defaultHandlers,
+    handlers: overrides,
     messageLimit = { burst: 20, perSecond: 10 },
     packetLimit = { burst: 100, perSecond: 50 },
   }: SocketOptions,
@@ -83,6 +89,8 @@ export function attachSockets(
     });
   });
 
+  const handlers = { ...createHandlers(), ...overrides };
+
   // Per connection, not per socket: a client can leave and rejoin on the same connection.
   const messageLimiters = new WeakMap<object, RateLimiter>();
 
@@ -92,6 +100,9 @@ export function attachSockets(
     // Handles every message itself and never calls next(), so nothing reaches
     // socket.on() listeners without passing these checks.
     socket.use((packet: unknown[]) => {
+      // Already queued when the socket left; handlers may rely on "disconnect" still to come.
+      if (!socket.connected) return;
+
       const [name, ...args] = packet;
       // Socket.IO appends this function when the client asked for an acknowledgement.
       const ack = typeof args.at(-1) === 'function' ? (args.pop() as (r: unknown) => void) : null;

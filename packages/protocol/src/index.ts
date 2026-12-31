@@ -1,5 +1,6 @@
 // With its extension, because Node loads this file directly for the Vite and Playwright configs.
 export * from './messages.ts';
+export * from './player.ts';
 
 /** Body of `GET /healthz`. */
 export interface Health {

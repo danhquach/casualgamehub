@@ -91,6 +91,8 @@ Rules:
 - Rename any time, including mid-game; everyone sees it at once.
 - Names: 2-20 characters after trimming, control/invisible characters stripped, always rendered as text. A duplicate in a room gets a suffix ("Sam 2").
 - Each player also gets a colour and avatar so they can be told apart at a glance.
+- The browser sends its token in the first message, `hello`. An unknown one gets a new identity.
+- Identities are in memory only, so a server restart or sleep gives everyone a new one. Past 10,000 offline players, the one offline longest is forgotten.
 - Only `playerId` is ever shown to others. The same token in two tabs is one player; the newest tab takes over.
 
 ## 6. Rooms and matches
