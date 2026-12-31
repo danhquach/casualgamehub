@@ -1,0 +1,196 @@
+/* Uses the colours of the hub, so it follows its light and dark mode. */
+.word-spies {
+  display: grid;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+/* The colours of the teams are mixed with the card, so text on them stays readable. */
+.word-spies .sun {
+  --team: #d98a00;
+}
+
+.word-spies .moon {
+  --team: #3f6ee0;
+}
+
+.word-spies-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+/* Only focused by the game itself, so a screen reader continues from there. */
+.word-spies-status:focus {
+  outline: none;
+}
+
+.word-spies .warning {
+  color: var(--bad);
+}
+
+.word-spies h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.word-spies ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.word-spies [aria-disabled='true']:not(.word-spies-card) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.word-spies-role {
+  padding: 0.5rem 0.75rem;
+  border-left: 0.375rem solid var(--team);
+  background: color-mix(in srgb, var(--team) 15%, var(--card));
+}
+
+/* Spymasters know the key, so their whole screen looks different. */
+.word-spies-role.spymaster {
+  border: 2px dashed var(--team);
+  font-weight: 600;
+}
+
+.word-spies-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+@media (min-width: 40rem) {
+  .word-spies-board {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+}
+
+.word-spies-board li {
+  display: grid;
+}
+
+.word-spies-card {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 3.25rem;
+  padding: 0.25rem;
+  border: 2px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--text);
+  text-align: center;
+}
+
+.word-spies-card[aria-disabled='true'] {
+  cursor: default;
+}
+
+.word-spies-card.sun,
+.word-spies-card.moon {
+  border-color: var(--team);
+  background: color-mix(in srgb, var(--team) 15%, var(--card));
+}
+
+.word-spies-card.sun.revealed,
+.word-spies-card.moon.revealed {
+  background: color-mix(in srgb, var(--team) 40%, var(--card));
+}
+
+.word-spies-card.neutral {
+  border-style: dotted;
+}
+
+.word-spies-card.neutral.revealed {
+  background: color-mix(in srgb, var(--line) 25%, var(--card));
+}
+
+.word-spies-card.assassin {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--card);
+}
+
+.word-spies-card[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.word-spies-word {
+  font-weight: 600;
+}
+
+.word-spies-actions button {
+  padding: 0.5rem;
+}
+
+/* Stays in sight on a phone, wherever the player is on the screen. */
+.word-spies-actions.sticky {
+  position: sticky;
+  bottom: 0;
+  padding: 0.5rem 0;
+  background: var(--card);
+}
+
+/* The longest words stay on one line, also in the wide fonts of some systems. */
+@media (max-width: 26rem) {
+  .word-spies-card {
+    padding: 0.25rem 0;
+  }
+
+  .word-spies-word {
+    font-size: 0.9375rem;
+  }
+}
+
+@media (max-width: 22.4rem) {
+  .word-spies-word {
+    font-size: 0.8125rem;
+  }
+}
+
+.word-spies-card {
+  scroll-margin-bottom: 8rem;
+}
+
+.word-spies-card.revealed .word-spies-word {
+  text-decoration: line-through;
+}
+
+.word-spies-kind {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.word-spies-teams {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.5rem;
+}
+
+.word-spies-team {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 2px solid var(--team);
+  border-radius: 0.5rem;
+}
+
+.word-spies-team [aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.word-spies-clues {
+  margin: 0;
+  padding-left: 1.5rem;
+}

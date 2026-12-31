@@ -14,6 +14,7 @@
   "dependencies": {
     "@hub/game-sdk": "workspace:*",
     "@hub/sea-battle": "workspace:*",
+    "@hub/word-spies": "workspace:*",
     "react": "^19.3.1"
   },
   "devDependencies": {

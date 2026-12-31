@@ -1,5 +1,6 @@
 import type { GameModule } from '@hub/game-sdk';
 import { game as seaBattle } from '@hub/sea-battle/server';
+import { game as wordSpies } from '@hub/word-spies/server';
 
 /** The rules of every game in `index.ts`. Only for the server. */
-export const games: readonly GameModule<unknown, unknown, unknown>[] = [seaBattle];
+export const games: readonly GameModule<unknown, unknown, unknown>[] = [seaBattle, wordSpies];

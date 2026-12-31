@@ -3,6 +3,7 @@
  *
  * Source: picked for this project from everyday vocabulary, one letter at a time. Not taken from
  * another game or a published list. Licence: MIT, like the rest of the repository.
+ * "Sun" and "moon" are not in it, because the teams are called that.
  */
 export const words: readonly string[] = `
   acorn alarm album almond anchor ankle apple apron arch arrow atlas attic autumn avocado axle
@@ -32,7 +33,7 @@ export const words: readonly string[] = `
   lace ladder ladle lake lamp lantern laundry lava lawn leaf leather lemon lens leopard letter
   library lid lily lime lion lizard lobster lock locker log loom luggage lunch
   magnet mailbox mango map maple marble market mask mast mattress meadow medal melon mermaid
-  meteor mirror mitten mole monkey moon mop mosaic moss moth motor mountain mouse mud muffin mug
+  meteor mirror mitten mole monkey mop mosaic moss moth motor mountain mouse mud muffin mug
   museum mushroom mustard
   napkin necklace needle nest net newt noodle nose notebook nutmeg
   oak oasis oat ocean octopus office olive onion orbit orchard otter oven owl oyster
