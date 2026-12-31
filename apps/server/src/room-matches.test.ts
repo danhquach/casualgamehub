@@ -10,7 +10,7 @@ import {
   type Room,
 } from '@hub/protocol';
 import type { Socket } from 'socket.io-client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import type { Game } from './match';
 import { hello, open, startServer, type Client } from './test-server';
 
@@ -75,10 +75,6 @@ async function matchOf(count: number, broken?: Partial<typeof counter>) {
   expect(await host.send('startMatch', {})).toBe('ok');
   return room;
 }
-
-beforeEach(() => {
-  vi.spyOn(console, 'error').mockImplementation(() => {});
-});
 
 afterEach(() => {
   vi.restoreAllMocks();

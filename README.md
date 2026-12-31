@@ -71,6 +71,18 @@ A server deploy ends all open rooms. The free plan also stops the server after 1
 4. Copy the service's deploy hook (Settings → Deploy Hook) into the GitHub repository secret `RENDER_DEPLOY_HOOK`. Whoever has it can start deploys.
 5. Run all jobs of the latest CI run on `main` again.
 
+### See how it is doing
+
+- **Numbers:** `/metrics` on the server shows open connections, rooms, players in rooms, running matches, memory and the errors since the last start. Everyone can see them, so there are no names or codes in it.
+- **Log:** on Render, under Logs. Every line the server writes is JSON with an `event`, and the room and match it is about. The errors are:
+
+| `event` | Meaning |
+|---|---|
+| `match failed` | A game threw an exception, which ended the match |
+| `message failed` | The server could not handle a message |
+| `server crashed` | An exception ended the server. Render starts it again |
+| `client error` | Something failed in a player's page. The text comes from their browser, so anyone can make it up |
+
 ### Roll back
 
 1. Open the CI run of the last good commit on `main` (Actions → CI) and choose **Re-run all jobs**. This deploys that commit's server and client together. GitHub allows it for 30 days after the run. Runs from before the deployment was added (#46) have no deploy jobs and cannot be used.

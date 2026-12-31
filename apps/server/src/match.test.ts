@@ -2,17 +2,16 @@ import type { SeatId } from '@hub/game-sdk';
 import { game as counter, TURN_MS, type State } from '@hub/game-sdk/fixtures/counter';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { HubError } from './hub-error';
+import { Log } from './log';
 import { Match, type Game } from './match';
 import { randomPlayer } from './random-player';
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.restoreAllMocks();
 });
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -23,7 +22,10 @@ function start(broken: Partial<typeof counter> = {}, target = 20) {
   const [alice, bob] = players.map((player) => player.playerId) as [string, string];
   const onDeadline = vi.fn();
   const game = { ...counter, ...broken } as Game;
-  const match = new Match(game, { target }, players, onDeadline);
+  const lines: string[] = [];
+  const log = new Log((line) => lines.push(line)).with({ room: 'BCDFGH' });
+  const match = new Match(game, { target }, players, onDeadline, log);
+  const logged = () => lines.map((line) => JSON.parse(line) as Record<string, unknown>);
   let actions = 0;
   /** Gives "ok" or the error code. */
   const act = (playerId: string, payload: unknown, actionId = uuid(++actions)): string => {
@@ -36,7 +38,7 @@ function start(broken: Partial<typeof counter> = {}, target = 20) {
     }
   };
   const see = (playerId: string) => match.viewFor(playerId)!.view as Record<string, unknown>;
-  return { match, alice, bob, act, see, onDeadline };
+  return { match, alice, bob, act, see, onDeadline, logged };
 }
 
 test('an action changes the match and the version', () => {
@@ -232,10 +234,16 @@ test.each<[string, Partial<typeof counter>]>([
     { deadline: (state) => (state.total > 0 ? { id: 'x', at: NaN } : counter.deadline(state)) },
   ],
 ])('an exception in %s ends the match', (_, parts) => {
-  const { match, alice, act } = start(parts);
+  const { match, alice, act, logged } = start(parts);
   const before = match.viewFor(alice)!.view;
   expect(act(alice, { add: 1 })).toBe('internal');
   expect(match.info()).toMatchObject({ status: 'failed', winners: [] });
+  const ids = { room: 'BCDFGH', match: match.id, game: 'counter' };
+  expect(logged()).toEqual([
+    expect.objectContaining({ event: 'match started', players: 2, ...ids }),
+    expect.objectContaining({ event: 'match failed', error: expect.any(String), ...ids }),
+    expect.objectContaining({ event: 'match ended', status: 'failed', ...ids }),
+  ]);
   // Nobody sees a half-finished change.
   expect(match.viewFor(alice)!.view).toEqual(before);
   expect(vi.getTimerCount()).toBe(0);

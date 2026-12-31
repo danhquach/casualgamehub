@@ -4,6 +4,9 @@ import { nameSchema } from './name.ts';
 import { playerSchema, tokenSchema } from './player.ts';
 import { roomCodeSchema, roomSchema } from './room.ts';
 
+/** Of an error with its stack. */
+export const MAX_REPORT_LENGTH = 2000;
+
 /**
  * Every message a client can send: `data` is what it sends, `reply` is what a
  * successful acknowledgement carries. Use `z.strictObject`, so unknown keys are rejected.
@@ -49,6 +52,11 @@ export const clientMessages = {
       actionId: z.uuid(),
       payload: z.unknown(),
     }),
+    reply: z.strictObject({}),
+  },
+  /** An error in the page, for the log of the server. */
+  reportError: {
+    data: z.strictObject({ error: z.string().min(1).max(MAX_REPORT_LENGTH) }),
     reply: z.strictObject({}),
   },
   ping: { data: z.strictObject({}), reply: z.strictObject({}) },

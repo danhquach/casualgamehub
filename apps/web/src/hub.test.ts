@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { Ack, ClientMessage, ErrorCode, Player, Room } from '@hub/protocol';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { connectToHub, type HubState } from './hub';
+import { report } from './report';
 
 const me: Player = {
   playerId: '00000000-0000-4000-8000-000000000001',
@@ -107,6 +108,22 @@ test('after a lost connection, keeps showing the room and joins it again', async
   await sayHello();
   expect(last()).toEqual({ status: 'online', me, room: room('BCDFGH'), view: null, problem: null });
   expect(socket.requests).toMatchObject([{ name: 'joinRoom', data: { code: 'BCDFGH' } }]);
+});
+
+test('errors from while it is offline are reported after joining again', async () => {
+  const { hub } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', ok());
+  socket.drop();
+  report(new Error('broken page'));
+  expect(socket.requests).toEqual([]);
+
+  socket.connect();
+  await sayHello();
+  expect(socket.requests).toMatchObject([
+    { name: 'joinRoom' },
+    { name: 'reportError', data: { error: expect.stringContaining('broken page') } },
+  ]);
 });
 
 test('without a first connection, keeps connecting', () => {

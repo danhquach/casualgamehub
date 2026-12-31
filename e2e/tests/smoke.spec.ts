@@ -1,3 +1,4 @@
+import { DEFAULT_SERVER_PORT } from '@hub/protocol';
 import { expect, test } from '../players';
 
 test('two players load the home page', async ({ openPlayers }) => {
@@ -25,4 +26,18 @@ test('players do not share storage or cookies', async ({ openPlayers }) => {
     null,
     '',
   ]);
+});
+
+test('an error in a page is counted on the server', async ({ openPlayers, request }) => {
+  const count = async () => {
+    const response = await request.get(`http://localhost:${DEFAULT_SERVER_PORT}/metrics`);
+    const { errors } = (await response.json()) as { errors: Record<string, number> };
+    return errors['client error'] ?? 0;
+  };
+  const before = await count();
+  const [alice] = await openPlayers(1);
+  await alice.goto('./');
+  // Like an uncaught error, but a real one would fail this test.
+  await alice.evaluate(() => dispatchEvent(new ErrorEvent('error', { error: new Error('test') })));
+  await expect.poll(count).toBe(before + 1);
 });

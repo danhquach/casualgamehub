@@ -7,6 +7,7 @@ import {
   type Room,
 } from '@hub/protocol';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { Log } from './log';
 import { randomPlayer } from './random-player';
 import { Rooms } from './rooms';
 import type { SocketOptions } from './sockets';
@@ -452,7 +453,7 @@ describe('after a while', () => {
 
   /** A room with this many players. */
   function setup(count = 1) {
-    const rooms = new Rooms();
+    const rooms = new Rooms(undefined, undefined, undefined, [], new Log(() => {}));
     const [first, ...rest] = Array.from({ length: count }, () => ({
       player: randomPlayer(),
       socket: fakeSocket(),
@@ -507,6 +508,20 @@ describe('after a while', () => {
     expect(inside(rooms, code)).toEqual([alice]);
     vi.advanceTimersByTime(minutes(60));
     expect(inside(rooms, code)).toEqual([alice]);
+  });
+
+  test('the log says when a room is made and deleted', () => {
+    const lines: string[] = [];
+    const log = new Log((line) => lines.push(line));
+    const rooms = new Rooms(undefined, undefined, undefined, undefined, log);
+    const socket = fakeSocket();
+    const room = rooms.create(socket, randomPlayer());
+    socket.disconnect();
+    vi.advanceTimersByTime(minutes(10));
+    expect(lines.map((line) => JSON.parse(line) as object)).toMatchObject([
+      { event: 'room created', room },
+      { event: 'room deleted', room },
+    ]);
   });
 
   test('coming back starts the time again', () => {

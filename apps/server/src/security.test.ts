@@ -11,6 +11,7 @@ import {
 import { games } from '@hub/registry/server';
 import type { Socket } from 'socket.io-client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { Log } from './log';
 import type { Game } from './match';
 import { bots } from './test-bots';
 import { disconnected, hello, open, startServer, type Client } from './test-server';
@@ -23,6 +24,8 @@ import { disconnected, hello, open, startServer, type Client } from './test-serv
 const NO_LIMIT = { burst: 1e6, perSecond: 1e6 };
 
 let logs: string[];
+/** All but the normal events of a match. */
+const problems = () => logs.filter((line) => !line.includes('"level":"info"'));
 beforeEach(() => {
   logs = [];
   for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
@@ -80,6 +83,7 @@ async function visit(url: string, oldToken: string | null = null): Promise<Visit
 async function matchOf(game: Game) {
   const { url } = await startServer({
     games: [game],
+    log: new Log((line) => logs.push(line)),
     messageLimit: NO_LIMIT,
     packetLimit: NO_LIMIT,
   });
@@ -209,6 +213,9 @@ test.each(byName)('the raw traffic of %s has no secrets', async (id, game) => {
     for (const { view } of now) expect(view().version).toBe(allowed.get('spectator')!.length);
   });
 
+  expect(logs.length).toBeGreaterThan(0);
+  for (const { token } of all) expect(logs.join('\n')).not.toContain(token);
+
   const seen: unknown[] = [];
   for (const { received, seat, token } of [...all, back]) {
     for (const packet of received) {
@@ -245,7 +252,7 @@ test.each(byName)('the raw traffic of %s has no secrets', async (id, game) => {
     expect(hands.some(({ players }) => players.some(({ folded }) => folded))).toBe(true);
     expect(hands.some(({ handNumber }) => handNumber === 2)).toBe(true);
   }
-  expect(logs).toEqual([]);
+  expect(problems()).toEqual([]);
 });
 
 const MALFORMED: unknown[] = [
@@ -296,7 +303,7 @@ test.each(byName)('malformed actions do nothing in %s', async (_, game) => {
   expect(({} as { admin?: unknown }).admin).toBeUndefined();
   expect(player.view().version).toBe(version);
   expect(player.room().match!.status).toBe('playing');
-  expect(logs).toEqual([]);
+  expect(problems()).toEqual([]);
 });
 
 test('an action counts for the seat of the connection, whatever it says', async () => {
