@@ -5,3 +5,7 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# Per-agent files
+.claude/agent-memory/
+.claude/worktrees/

@@ -1,0 +1,50 @@
+# Workflow rules (mandatory)
+
+- **Check the ticket is still free before starting.** Local and cloud sessions cannot see each other's worktrees, so before any work confirm the issue is open and nobody has a PR or branch for it: `gh issue view <n> --json state`, `gh pr list --state all --search "<n> in:body"`, `git ls-remote --heads origin '*issue-<n>-*'`. Closed issue, open or merged PR, or an existing branch → stop and report; don't rebuild it.
+- **One branch per ticket.** Never commit work directly to `main`. For each GitHub issue, create a branch first: `issue-<n>-<short-slug>` (e.g. `issue-1-scaffold`). A cloud session that is assigned a branch uses that branch instead, for one ticket at a time, restarted from `main` after each merge.
+- **One worktree per ticket.** Local sessions work every ticket in its own git worktree on its own branch, never in the shared main checkout: `git fetch && git worktree add .claude/worktrees/issue-<n> -b issue-<n>-<short-slug> origin/main`. Run `git worktree list` first; a worktree or branch that already exists for another ticket belongs to another session, so leave it alone. The main checkout stays on `main` with a clean tree. Remove the worktree after the PR merges (`git worktree remove .claude/worktrees/issue-<n>`).
+- **Always merge via a GitHub pull request.** Every branch lands on `main` through a PR — never a local `git merge` pushed to `main`. The PR is the merge record.
+- **QA before commit.** Run the full suites from a clean install (`pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test && pnpm build`) and verify the ticket's acceptance criteria. All green before any commit.
+- **Senior-dev code review before commit.** Run a senior-level code review of the working-tree diff (correctness, tests, ticket acceptance criteria, conventions). Findings must be resolved (see the next rule).
+- **Fix what you find in the ticket itself.** Anything found while working a ticket (review findings, edge cases, robustness gaps) is fixed on that ticket's branch, then QA and the review run again. No "accepted, not fixed" leftovers in the final report or PR body. The only exception is work an open ticket already covers: link it, or add it to that ticket's description and acceptance criteria.
+- **Injection security check before commit.** Any change that adds or touches data the code does not control (player names and other typed text, socket messages, room codes, URL params, `localStorage` parsing, network responses, and any future database or API) gets a security audit of the working-tree diff before commit, next to the senior review. The audit covers every path that data travels:
+  - SQL/NoSQL injection: parameterised queries only, never queries built from strings.
+  - HTML injection/XSS: no `dangerouslySetInnerHTML`, `innerHTML`, `eval` or similar sinks; render as text.
+  - Validation: an allow-list at every boundary, applied again to data read back from storage or a database.
+  - Prototype pollution from parsed JSON.
+  - Oversized input and ReDoS.
+  - Unicode tricks: bidi overrides, zero-width characters, look-alikes.
+  - Leaks: the data must not reach a URL, a log line, the page title or a network call it was not meant for. Session tokens and hidden game state must never reach another player.
+
+  Add unit tests that push hostile payloads through each path. Findings must be resolved, and the PR body says the check passed.
+
+- **MUST wait for approval before commit.** After QA and review pass, present the results and the proposed changes, then STOP and wait for the PM's explicit approval before committing (and before pushing). No exceptions — a green suite is not approval.
+- **Branch review before merge.** When pushing a branch, run a code review of the full branch diff (`main..HEAD`) — correctness, tests, and the ticket's acceptance criteria.
+- **Close the ticket when done.** After the work is merged, close the GitHub issue with a closing comment linking the PR.
+- **Merge only when all green.** Merge to `main` only when: review findings are resolved, all tests/CI pass, and the ticket's acceptance criteria are met. No self-merge over open findings.
+
+# Public repo — no sensitive data
+
+This repository is public. Nothing committed, pushed, or posted (code, docs, fixtures, commit messages, PR bodies, issue comments) may contain:
+
+- Local usernames, hostnames, or absolute paths from any machine (`/Users/<name>/...`, `*.local`).
+- Personal email addresses, phone numbers, or account identifiers.
+- API keys, tokens, deploy secrets, or internal URLs. Secrets live in `.env` (git-ignored) or GitHub Actions secrets only.
+- Per-agent memory or scratch files (`.claude/agent-memory/`, `.claude/worktrees/`) — git-ignored; never force-add.
+- Names of existing commercial games, studios, or their trademarked terms — no "inspired by X" comparisons anywhere in the repo, issues, or PRs (trademark / takedown risk). Describe the genre generically ("find the hidden fleet", "team word clues").
+
+Before pushing any branch, audit `main..HEAD` plus the PR description against this list. Findings → redact before push; if already pushed, rewrite history and re-audit.
+
+# Communication
+
+- Default reply style: brief. Lead with the recommendation, a few bullets max, no walls of text; detail goes in docs, not chat.
+- Wait for explicit confirmation before committing/pushing work (see the QA/review/approval gate above).
+
+# Project docs
+
+- Architecture: `docs/ARCHITECTURE.md` (the source of truth for decisions and the game module contract).
+- Tickets: GitHub issues on this repo; `docs/TICKETS.md` is the original breakdown.
+- Stack: pnpm workspaces, TypeScript, Node server, React + Vite client, Vitest.
+- Module boundaries: a game imports only `packages/game-sdk` (and the testkit in tests), never another game or an app. Apps reach games only through `games/registry`.
+- The server decides everything. Hidden game state leaves it only through a game's `viewFor`.
+- Game logic is pure: no `Math.random`, `Date.now()`, timers or sockets; use the supplied `ctx`.
