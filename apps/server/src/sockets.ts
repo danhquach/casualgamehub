@@ -16,6 +16,7 @@ import { ADDRESS_LIMITS, AddressLimits, type AddressLimitOptions } from './addre
 import { HubError } from './hub-error';
 import type { Game } from './match';
 import { Identities } from './identities';
+import { Log, withoutTokens } from './log';
 import { RateLimiter, type RateLimit } from './rate-limiter';
 import { Rooms } from './rooms';
 
@@ -55,6 +56,7 @@ export interface SocketOptions {
   addressLimits?: AddressLimitOptions | null;
   /** Every game players can choose. */
   games?: readonly Game[];
+  log?: Log;
   /** Replaces some of the handlers, for tests. */
   handlers?: Partial<Handlers>;
   /** Messages over this limit are rejected with `rate_limited`. */
@@ -65,24 +67,42 @@ export interface SocketOptions {
   renameLimit?: RateLimit;
   /** The same for choosing and starting games, and for choosing to watch. */
   setupLimit?: RateLimit;
+  /** Errors over this limit are not logged. */
+  reportLimit?: RateLimit;
   /** A connection over this limit is closed. Counts every packet, including ones that never become a message. */
   packetLimit?: RateLimit;
 }
 
+/** Numbers only, as everyone can see them. */
+export interface Metrics {
+  connections: number;
+  /** With someone online. */
+  rooms: number;
+  /** Online and in a room. */
+  players: number;
+  /** Being played. */
+  matches: number;
+  /** Since the start, by event in the log. */
+  errors: Record<string, number>;
+}
+
 export const MAX_PAYLOAD_BYTES = 16 * 1024;
 
+type Limits = Required<
+  Pick<SocketOptions, 'roomLimit' | 'renameLimit' | 'setupLimit' | 'reportLimit'>
+>;
+
 function createHandlers(
-  roomLimit: RateLimit,
-  renameLimit: RateLimit,
-  setupLimit: RateLimit,
+  { roomLimit, renameLimit, setupLimit, reportLimit }: Limits,
   addresses: AddressLimits | null,
-  games: readonly Game[],
+  identities: Identities,
+  rooms: Rooms,
+  log: Log,
 ): Handlers {
-  const identities = new Identities();
-  const rooms = new Rooms(undefined, undefined, undefined, games);
   const roomLimiter = limiterPerConnection(roomLimit);
   const renameLimiter = limiterPerConnection(renameLimit);
   const setupLimiter = limiterPerConnection(setupLimit);
+  const reportLimiter = limiterPerConnection(reportLimit);
 
   function limitRooms(socket: HubSocket) {
     const allowed =
@@ -140,6 +160,13 @@ function createHandlers(
       rooms.act(identities.playerOf(socket), action);
       return {};
     },
+    reportError: (socket, { error }) => {
+      const allowed =
+        reportLimiter(socket).take() && (addresses?.takeReport(socket.data.address) ?? true);
+      if (!allowed) throw new HubError('rate_limited');
+      log.error('client error', { ...rooms.idsOf(socket), error: withoutTokens(error) });
+      return {};
+    },
     ping: () => ({}),
   };
 }
@@ -179,14 +206,16 @@ export function attachSockets(
     clientIpHeader,
     addressLimits = ADDRESS_LIMITS,
     games = [],
+    log = new Log(),
     handlers: overrides,
     messageLimit = { burst: 20, perSecond: 10 },
     roomLimit = { burst: 10, perSecond: 0.5 },
     renameLimit = { burst: 5, perSecond: 0.5 },
     setupLimit = { burst: 10, perSecond: 1 },
+    reportLimit = { burst: 5, perSecond: 1 / 60 },
     packetLimit = { burst: 100, perSecond: 50 },
   }: SocketOptions,
-): HubServer {
+): HubServer & { metrics(): Metrics } {
   const addresses = addressLimits && new AddressLimits(addressLimits);
   const io: HubServer = new Server(http, {
     path: SOCKET_PATH,
@@ -225,8 +254,15 @@ export function attachSockets(
     });
   });
 
+  const rooms = new Rooms(undefined, undefined, undefined, games, log);
   const handlers = {
-    ...createHandlers(roomLimit, renameLimit, setupLimit, addresses, games),
+    ...createHandlers(
+      { roomLimit, renameLimit, setupLimit, reportLimit },
+      addresses,
+      new Identities(),
+      rooms,
+      log,
+    ),
     ...overrides,
   };
   const messageLimiter = limiterPerConnection(messageLimit);
@@ -265,14 +301,20 @@ export function attachSockets(
         (data) => ack?.({ ok: true, data }),
         (error: unknown) => {
           if (error instanceof HubError) return reject(error.code, error.reason);
-          console.error(`Handler for "${name}" failed:`, error);
+          log.error('message failed', { ...rooms.idsOf(socket), message: name, error });
           reject('internal');
         },
       );
     });
   });
 
-  return io;
+  return Object.assign(io, {
+    metrics: () => ({
+      connections: io.engine.clientsCount,
+      ...rooms.counts(),
+      errors: log.errorCounts(),
+    }),
+  });
 }
 
 /** `data` must have passed the schema for `name`. Async, so a throwing handler is always a rejection. */

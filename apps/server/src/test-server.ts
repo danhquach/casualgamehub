@@ -4,7 +4,8 @@ import type { ClientReply, ClientToServerEvents, ServerToClientEvents } from '@h
 import { io as connect, type Socket } from 'socket.io-client';
 import { afterEach } from 'vitest';
 import { createApp } from './app';
-import { attachSockets, type HubServer, type HubSocket, type SocketOptions } from './sockets';
+import { Log } from './log';
+import { attachSockets, type HubSocket, type SocketOptions } from './sockets';
 
 /** Real servers and clients for tests. Everything is closed after each test. */
 
@@ -17,9 +18,14 @@ afterEach(async () => {
 
 export async function startServer(
   options: Partial<SocketOptions> = {},
-): Promise<{ url: string; io: HubServer }> {
-  const app = createApp('test');
-  const io = attachSockets(app, { allowedOrigins: [ORIGIN], version: 'test', ...options });
+): Promise<{ url: string; io: ReturnType<typeof attachSockets> }> {
+  const app = createApp('test', () => io.metrics());
+  const io = attachSockets(app, {
+    allowedOrigins: [ORIGIN],
+    version: 'test',
+    log: new Log(() => {}),
+    ...options,
+  });
   await new Promise<void>((resolve) => app.listen(0, '127.0.0.1', resolve));
   cleanup.push(() => io.close());
   return { url: `http://127.0.0.1:${(app.address() as AddressInfo).port}`, io };

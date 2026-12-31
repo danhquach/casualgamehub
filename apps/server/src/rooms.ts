@@ -10,6 +10,7 @@ import {
 } from '@hub/protocol';
 import { widerNetwork } from './address';
 import { HubError } from './hub-error';
+import { Log } from './log';
 import { Match, type Game } from './match';
 import type { HubSocket } from './sockets';
 import { uniqueName } from './unique-name';
@@ -62,7 +63,29 @@ export class Rooms {
     /** Places a room keeps for offline players from one network, so nobody can fill it by coming and going. */
     private readonly maxHeld = 8,
     private readonly games: readonly Game[] = [],
+    private readonly log = new Log(),
   ) {}
+
+  /** For the log: where the player of this connection is. */
+  idsOf(socket: HubSocket): { room?: string; match?: string } {
+    const room = [...this.byPlayer.values()].find(({ members }) =>
+      [...members.values()].some((member) => member.socket === socket),
+    );
+    return { room: room?.code, match: room?.match?.id };
+  }
+
+  /** Only of rooms with someone online, and only who is online. */
+  counts(): { rooms: number; players: number; matches: number } {
+    const counts = { rooms: 0, players: 0, matches: 0 };
+    for (const { members, match } of this.byCode.values()) {
+      const online = [...members.values()].filter(({ socket }) => socket).length;
+      if (online === 0) continue;
+      counts.rooms++;
+      counts.players += online;
+      if (match?.running) counts.matches++;
+    }
+    return counts;
+  }
 
   create(socket: HubSocket, player: Player): string {
     let code: string;
@@ -79,6 +102,7 @@ export class Rooms {
       match: null,
     };
     this.byCode.set(code, room);
+    this.log.info('room created', { room: code });
     this.enter(socket, player, room);
     return code;
   }
@@ -176,6 +200,7 @@ export class Rooms {
         if (!room.match!.running) announce(room);
         sendViews(room);
       },
+      this.log.with({ room: room.code }),
     );
     announce(room);
     sendViews(room);
@@ -261,7 +286,10 @@ export class Rooms {
   private expireIfDeserted(room: Room): void {
     if ([...room.members.values()].some((member) => member.socket)) return;
     // By then nobody is left in it: everyone went offline before this started.
-    room.expiry ??= startTimer(() => this.byCode.delete(room.code), this.holdMs);
+    room.expiry ??= startTimer(() => {
+      this.byCode.delete(room.code);
+      this.log.info('room deleted', { room: room.code });
+    }, this.holdMs);
   }
 }
 

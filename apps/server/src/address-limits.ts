@@ -10,6 +10,8 @@ export interface AddressLimitOptions {
   connects: RateLimit;
   /** Creating and joining rooms from one address. */
   rooms: RateLimit;
+  /** Errors reported from one address. */
+  reports: RateLimit;
 }
 
 export const ADDRESS_LIMITS: AddressLimitOptions = {
@@ -18,6 +20,7 @@ export const ADDRESS_LIMITS: AddressLimitOptions = {
   // Slow enough that filling the server's memory of offline players takes hours, also from a /48.
   connects: { burst: 100, perSecond: 0.2 },
   rooms: { burst: 60, perSecond: 1 },
+  reports: { burst: 20, perSecond: 1 / 60 },
 };
 
 /** A wider IPv6 network may have several customers, so it gets this many times the limits. */
@@ -28,6 +31,7 @@ interface Entry {
   maxOpen: number;
   connects: RateLimiter;
   rooms: RateLimiter;
+  reports: RateLimiter;
 }
 
 const CLEANUP_MS = 60_000;
@@ -67,6 +71,11 @@ export class AddressLimits {
     return this.entriesOf(address).every(({ rooms }) => rooms.take());
   }
 
+  /** False when this address has reported too many errors. */
+  takeReport(address: string): boolean {
+    return this.entriesOf(address).every(({ reports }) => reports.take());
+  }
+
   /** For tests: how many addresses are remembered. */
   get size(): number {
     return this.entries.size;
@@ -86,6 +95,7 @@ export class AddressLimits {
         maxOpen: this.limits.perAddress * factor,
         connects: new RateLimiter(times(this.limits.connects, factor), this.now),
         rooms: new RateLimiter(times(this.limits.rooms, factor), this.now),
+        reports: new RateLimiter(times(this.limits.reports, factor), this.now),
       };
       this.entries.set(address, entry);
     }
@@ -96,8 +106,9 @@ export class AddressLimits {
   private cleanUp(): void {
     if (this.now() - this.cleaned < CLEANUP_MS) return;
     this.cleaned = this.now();
-    for (const [address, { open, connects, rooms }] of this.entries) {
-      if (open === 0 && connects.isFull() && rooms.isFull()) this.entries.delete(address);
+    for (const [address, { open, connects, rooms, reports }] of this.entries) {
+      const full = [connects, rooms, reports].every((limiter) => limiter.isFull());
+      if (open === 0 && full) this.entries.delete(address);
     }
   }
 }

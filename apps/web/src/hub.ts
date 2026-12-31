@@ -18,6 +18,7 @@ import {
 } from '@hub/protocol';
 import { io, type Socket } from 'socket.io-client';
 import { claimPlayer, ownsPlayer } from './active-tab';
+import { sendReportsWith } from './report';
 import { loadToken, saveToken } from './token';
 
 /** Set for a deployed page. Without them, the server is at the same address as the page. */
@@ -153,6 +154,8 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     set({ status: 'online', me, room, view, problem: null });
     if (leaving) leave();
     if (wanted !== null) void join(wanted);
+    // After joining, so the log has the room. Nothing to do about a report that fails.
+    sendReportsWith((error) => void request('reportError', { error }).catch(() => {}));
   }
 
   function leave() {
@@ -193,6 +196,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
   }
 
   function disconnected() {
+    sendReportsWith(null);
     set('me' in state ? { ...state, status: 'reconnecting' } : { status: 'connecting' });
   }
 
@@ -288,6 +292,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       if (code !== null) void join(code);
     },
     close() {
+      sendReportsWith(null);
       socket.off();
       socket.disconnect();
     },

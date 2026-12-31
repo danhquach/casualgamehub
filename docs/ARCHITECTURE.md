@@ -157,6 +157,8 @@ Actions for one room are processed one at a time. An exception in a game ends th
 
 A deadline goes off once, and not after the game replaced it. A match that everyone left is over.
 
+The server logs the start and end of rooms and matches, and errors, as lines of JSON. Pages send their errors to the server, at most 5 each. The server itself never logs session tokens or what players do in a running match. An error from a page is free text: what looks like a token is taken out of it, and a game must not put anything secret in the text of an error. How to read it all is in the [README](../README.md#see-how-it-is-doing).
+
 ## 8. Games
 
 | Game | Players | Secret data | What it proves |

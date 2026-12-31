@@ -10,6 +10,7 @@ import type {
 import { strongRng } from '@hub/game-sdk/rng';
 import { matchSchema, type ClientData, type MatchInfo, type Player } from '@hub/protocol';
 import { HubError } from './hub-error';
+import type { Log } from './log';
 
 /** Any game, whatever its own types are. */
 export type Game = GameModule<unknown, unknown, unknown>;
@@ -43,6 +44,7 @@ export class Match {
   /** What each viewer may see now. */
   private views = new Map<Viewer, unknown>();
   private timer?: NodeJS.Timeout;
+  private readonly log: Log;
 
   constructor(
     private readonly game: Game,
@@ -50,7 +52,10 @@ export class Match {
     players: readonly Player[],
     /** Called after a deadline changed the match. All other changes come from the caller. */
     private readonly onDeadline: () => void,
+    log: Log,
   ) {
+    this.log = log.with({ match: this.id, game: game.manifest.id });
+    this.log.info('match started', { players: players.length });
     this.seats = players.map((player, i) => ({
       id: `seat-${i + 1}`,
       player,
@@ -148,7 +153,8 @@ export class Match {
       else this.wait(deadline);
     } catch (error) {
       if (error instanceof HubError) throw error;
-      console.error(`A match of "${game.manifest.id}" failed:`, error);
+      // The match is over now, so it does not matter if the text has some of its secrets.
+      this.log.error('match failed', { error });
       this.end('failed');
     }
   }
@@ -157,6 +163,7 @@ export class Match {
     clearTimeout(this.timer);
     this.status = status;
     this.winners = winners;
+    this.log.info('match ended', { status });
   }
 
   private wait(deadline: { id: string; at: number } | null): void {

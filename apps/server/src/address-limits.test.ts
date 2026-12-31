@@ -6,6 +6,7 @@ const LIMITS = {
   perAddress: 3,
   connects: { burst: 4, perSecond: 1 },
   rooms: { burst: 2, perSecond: 1 },
+  reports: { burst: 1, perSecond: 0.01 },
 };
 
 function setup() {
@@ -60,6 +61,23 @@ test('limits rooms per address, across connections', () => {
   limits.connect('a');
   expect(limits.takeRoom('a')).toBe(false);
   expect(limits.takeRoom('b')).toBe(true);
+});
+
+test('limits reports of errors per address, across connections', () => {
+  const { limits, wait } = setup();
+  limits.connect('a');
+  expect([limits.takeReport('a'), limits.takeReport('a')]).toEqual([true, false]);
+  limits.disconnect('a');
+  limits.connect('a');
+  expect(limits.takeReport('a')).toBe(false);
+  expect(limits.takeReport('b')).toBe(true);
+  limits.disconnect('a');
+  // Its other limits are full again, but forgetting it now would allow more reports.
+  wait(61);
+  limits.connect('b');
+  expect(limits.takeReport('a')).toBe(false);
+  wait(100);
+  expect(limits.takeReport('a')).toBe(true);
 });
 
 test('forgets addresses that are gone, but not the ones still connected', () => {

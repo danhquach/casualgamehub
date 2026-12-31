@@ -1,6 +1,7 @@
 import { errorSchema, type Ack, type ErrorCode } from '@hub/protocol';
 import type { Socket } from 'socket.io-client';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { Log } from './log';
 import { MAX_PAYLOAD_BYTES } from './sockets';
 import { disconnected, hello, open, ORIGIN, startServer, type Client } from './test-server';
 
@@ -81,13 +82,15 @@ test.each([
   ],
   ['rejects', () => Promise.reject(new Error('SECRET'))],
 ])('a handler that %s gives an internal error without details', async (_, ping) => {
-  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const client = open((await startServer({ handlers: { ping } })).url);
+  const lines: string[] = [];
+  const log = new Log((line) => lines.push(line));
+  const client = open((await startServer({ handlers: { ping }, log })).url);
   const result = await send(client, 'ping', {});
 
   expect(result).toEqual(failure('internal'));
   expect(JSON.stringify(result)).not.toContain('SECRET');
-  expect(log).toHaveBeenCalledOnce();
+  expect(lines).toHaveLength(1);
+  expect(JSON.parse(lines[0]!)).toMatchObject({ level: 'error', message: 'ping' });
   expect(client.connected).toBe(true);
 });
 
@@ -244,7 +247,13 @@ test('tells every client its version first', async () => {
 describe('limits per address', () => {
   const HEADER = 'cf-connecting-ip';
   const NO_LIMIT = { burst: 1000, perSecond: 1000 };
-  const LIMITS = { total: 100, perAddress: 100, connects: NO_LIMIT, rooms: NO_LIMIT };
+  const LIMITS = {
+    total: 100,
+    perAddress: 100,
+    connects: NO_LIMIT,
+    rooms: NO_LIMIT,
+    reports: NO_LIMIT,
+  };
   const from = (url: string, address: string) =>
     open(url, ORIGIN, 'websocket', { [HEADER]: address });
   const connected = (client: Client) =>
