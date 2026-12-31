@@ -10,6 +10,10 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@hub/protocol": "workspace:*"
+    "@hub/protocol": "workspace:*",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
   }
 }

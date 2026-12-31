@@ -1,8 +1,11 @@
-import { DEFAULT_SERVER_PORT } from '@hub/protocol';
 import { createApp } from './app';
+import { readConfig } from './config';
+import { attachSockets } from './sockets';
 
-const port = Number(process.env.PORT ?? DEFAULT_SERVER_PORT);
+const { port, allowedOrigins } = readConfig(process.env);
 
-createApp().listen(port, () => {
+const app = createApp();
+attachSockets(app, { allowedOrigins });
+app.listen(port, () => {
   console.log(`Server listening on port ${port}`);
 });

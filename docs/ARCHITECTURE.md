@@ -116,6 +116,8 @@ client <- ack {ok | error}
 client <- view {matchId, version, view}      (older versions ignored)
 ```
 
+Every message is a zod schema in `packages/protocol`. A rejected one gets a typed error (`unknown_message`, `invalid_message`, `rate_limited` or `internal`) and the connection stays open. A connection is closed for a message over 16 KB, binary data or a flood of packets. Sockets are WebSocket only, and only from the origins in `ALLOWED_ORIGINS`.
+
 Actions for one room are processed one at a time. An exception in a game ends that match with an error screen; the room and the server survive.
 
 ## 8. Games

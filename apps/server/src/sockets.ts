@@ -1,0 +1,131 @@
+import type { Server as HttpServer } from 'node:http';
+import {
+  clientMessages,
+  isClientMessage,
+  SOCKET_PATH,
+  type ClientData,
+  type ClientMessage,
+  type ClientReply,
+  type ClientToServerEvents,
+  type ErrorCode,
+  type ServerToClientEvents,
+} from '@hub/protocol';
+import { Server, type Socket } from 'socket.io';
+import { RateLimiter, type RateLimit } from './rate-limiter';
+
+export type HubServer = Server<ClientToServerEvents, ServerToClientEvents>;
+export type HubSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
+
+/** One function per client message. Data is already validated; the return value is the reply. */
+export type Handlers = {
+  [M in ClientMessage]: (
+    socket: HubSocket,
+    data: ClientData<M>,
+  ) => ClientReply<M> | Promise<ClientReply<M>>;
+};
+
+export interface SocketOptions {
+  allowedOrigins: readonly string[];
+  handlers?: Handlers;
+  /** Messages over this limit are rejected with `rate_limited`. */
+  messageLimit?: RateLimit;
+  /** A connection over this limit is closed. Counts every packet, including ones that never become a message. */
+  packetLimit?: RateLimit;
+}
+
+export const MAX_PAYLOAD_BYTES = 16 * 1024;
+
+const defaultHandlers: Handlers = {
+  ping: () => ({}),
+};
+
+const errorText: Record<ErrorCode, string> = {
+  unknown_message: 'Unknown message',
+  invalid_message: 'Message data is not valid',
+  rate_limited: 'Too many messages, slow down',
+  internal: 'Something went wrong on the server',
+};
+
+export function attachSockets(
+  http: HttpServer,
+  {
+    allowedOrigins,
+    handlers = defaultHandlers,
+    messageLimit = { burst: 20, perSecond: 10 },
+    packetLimit = { burst: 100, perSecond: 50 },
+  }: SocketOptions,
+): HubServer {
+  const io: HubServer = new Server(http, {
+    path: SOCKET_PATH,
+    serveClient: false,
+    // No long polling: one connection is one socket, so the limits below cover all its traffic.
+    transports: ['websocket'],
+    maxHttpBufferSize: MAX_PAYLOAD_BYTES,
+    // Browsers do not apply CORS to WebSockets, so the origin is checked here.
+    allowRequest: (req, callback) => {
+      const { origin } = req.headers;
+      callback(null, origin !== undefined && allowedOrigins.includes(origin));
+    },
+  });
+
+  // A request with a session id adds a second transport to an existing connection.
+  // Engine.IO checks neither its origin nor its packets, and we never need one.
+  io.engine.use((req: { _query?: { sid?: unknown } }, _res: unknown, next: (e?: Error) => void) =>
+    next(req._query?.sid === undefined ? undefined : new Error('Transport upgrades are off')),
+  );
+
+  io.engine.on('connection', (connection) => {
+    const limiter = new RateLimiter(packetLimit);
+    connection.on('packet', ({ type, data }: { type: string; data?: unknown }) => {
+      // No message uses binary data, and its attachments would get around the size limit.
+      const binary = type === 'message' && typeof data !== 'string';
+      if (binary || !limiter.take()) connection.close(true);
+    });
+  });
+
+  // Per connection, not per socket: a client can leave and rejoin on the same connection.
+  const messageLimiters = new WeakMap<object, RateLimiter>();
+
+  io.on('connection', (socket) => {
+    const limiter = messageLimiters.get(socket.conn) ?? new RateLimiter(messageLimit);
+    messageLimiters.set(socket.conn, limiter);
+    // Handles every message itself and never calls next(), so nothing reaches
+    // socket.on() listeners without passing these checks.
+    socket.use((packet: unknown[]) => {
+      const [name, ...args] = packet;
+      // Socket.IO appends this function when the client asked for an acknowledgement.
+      const ack = typeof args.at(-1) === 'function' ? (args.pop() as (r: unknown) => void) : null;
+
+      const reject = (code: ErrorCode) => {
+        const error = { code, message: errorText[code] };
+        if (ack) ack({ ok: false, error });
+        else socket.emit('rejected', error);
+      };
+
+      if (!limiter.take()) return reject('rate_limited');
+      if (!isClientMessage(name)) return reject('unknown_message');
+      const parsed = clientMessages[name].data.safeParse(args[0]);
+      if (!parsed.success || args.length !== 1) return reject('invalid_message');
+
+      run(handlers, socket, name, parsed.data).then(
+        (data) => ack?.({ ok: true, data }),
+        (error: unknown) => {
+          console.error(`Handler for "${name}" failed:`, error);
+          reject('internal');
+        },
+      );
+    });
+  });
+
+  return io;
+}
+
+/** `data` must have passed the schema for `name`. Async, so a throwing handler is always a rejection. */
+async function run<M extends ClientMessage>(
+  handlers: Handlers,
+  socket: HubSocket,
+  name: M,
+  data: unknown,
+): Promise<ClientReply<M>> {
+  return handlers[name](socket, data as ClientData<M>);
+}
