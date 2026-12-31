@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
-import type { Ack, ClientMessage, Player, Room } from '@hub/protocol';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Ack, ClientMessage, ErrorCode, Player, Room } from '@hub/protocol';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { connectToHub, type HubState } from './hub';
 
 const me: Player = {
@@ -12,7 +12,7 @@ const me: Player = {
 const room = (code: string): Room => ({
   code,
   hostId: me.playerId,
-  players: [{ ...me, online: true }],
+  players: [{ ...me, online: true, watching: false }],
   game: null,
   match: null,
 });
@@ -82,10 +82,7 @@ async function answer(name: ClientMessage, ack: Ack<never> | { ok: true; data: u
 }
 
 const ok = (data: unknown = {}) => ({ ok: true as const, data });
-const error = (code: 'room_not_found' | 'rate_limited' | 'not_host') => ({
-  ok: false as const,
-  error: { code, message: '' },
-});
+const error = (code: ErrorCode, message = '') => ({ ok: false as const, error: { code, message } });
 const sayHello = () => answer('hello', ok({ token: 'A'.repeat(22), me }));
 
 async function start() {
@@ -102,13 +99,13 @@ test('after a lost connection, keeps showing the room and joins it again', async
   socket.emit('room', room('BCDFGH'));
   await answer('joinRoom', ok());
   socket.drop();
-  expect(last()).toEqual({ status: 'reconnecting', me, room: room('BCDFGH'), problem: null });
+  expect(last()).toEqual({ status: 'reconnecting', me, room: room('BCDFGH'), view: null, problem: null });
   socket.emit('connect_error');
   expect(last()).toMatchObject({ status: 'reconnecting' });
 
   socket.connect();
   await sayHello();
-  expect(last()).toEqual({ status: 'online', me, room: room('BCDFGH'), problem: null });
+  expect(last()).toEqual({ status: 'online', me, room: room('BCDFGH'), view: null, problem: null });
   expect(socket.requests).toMatchObject([{ name: 'joinRoom', data: { code: 'BCDFGH' } }]);
 });
 
@@ -172,7 +169,7 @@ test('going elsewhere while reconnecting clears the old problem', async () => {
   await answer('joinRoom', error('room_not_found'));
   socket.drop();
   hub.goTo('GHJKMN');
-  expect(last()).toEqual({ status: 'reconnecting', me, room: null, problem: null });
+  expect(last()).toEqual({ status: 'reconnecting', me, room: null, view: null, problem: null });
 });
 
 test('an answer to an earlier leave does not hide a later one that got lost', async () => {
@@ -309,6 +306,117 @@ test('a kicked player sees why, unless they already went elsewhere', async () =>
 test('a room message that does not fit the schema is ignored', async () => {
   const { last } = await start();
   const before = last();
-  socket.emit('room', { ...room('BCDFGH'), players: [{ ...me, online: true, token: 'x' }] });
+  socket.emit('room', { ...room('BCDFGH'), players: [{ ...me, online: true, watching: false, token: 'x' }] });
   expect(last()).toBe(before);
+});
+
+describe('in a match', () => {
+  const MATCH = '00000000-0000-4000-8000-000000000009';
+  const NEXT_MATCH = '00000000-0000-4000-8000-000000000010';
+  const view = (version: number, matchId = MATCH) => ({
+    matchId,
+    version,
+    now: 5_000_000,
+    view: { version },
+  });
+
+  async function play() {
+    const started = await start();
+    started.hub.goTo('BCDFGH');
+    await answer('joinRoom', ok());
+    const match = { matchId: MATCH, seats: [], status: 'playing', winners: [] };
+    socket.emit('room', { ...room('BCDFGH'), match });
+    const shown = () => {
+      const state = started.last()!;
+      return 'view' in state ? state.view?.view : undefined;
+    };
+    return { ...started, shown };
+  }
+
+  test('an older view does not replace a newer one, but a new match does', async () => {
+    const { shown } = await play();
+    socket.emit('view', view(3));
+    socket.emit('view', view(2));
+    expect(shown()).toEqual({ version: 3 });
+    socket.emit('view', view(1, NEXT_MATCH));
+    expect(shown()).toEqual({ version: 1 });
+  });
+
+  test.each([null, {}, { ...view(4), matchId: 'x' }, { ...view(4), version: '4' }])(
+    'a view that is not valid is ignored: %j',
+    async (data) => {
+      const { shown } = await play();
+      socket.emit('view', view(3));
+      socket.emit('view', data);
+      expect(shown()).toEqual({ version: 3 });
+    },
+  );
+
+  test('the view stays while reconnecting and goes when the player leaves', async () => {
+    const { hub, shown } = await play();
+    socket.emit('view', view(3));
+    socket.drop();
+    expect(shown()).toEqual({ version: 3 });
+    hub.goTo(null);
+    expect(shown()).toBeUndefined();
+  });
+
+  test('knows the time of the server', async () => {
+    const { hub } = await play();
+    socket.emit('view', view(1));
+    expect(Math.abs(hub.now() - 5_000_000)).toBeLessThan(1000);
+  });
+
+  test('every action has its own id and goes to the match in the room', async () => {
+    const { hub } = await play();
+    void hub.act({ add: 1 });
+    void hub.act({ add: 1 });
+    const sent = socket.requests.map(({ name, data }) => ({ name, ...(data as object) }));
+    const expected = { name: 'action', matchId: MATCH, payload: { add: 1 } };
+    expect(sent).toMatchObject([expected, expected]);
+    expect(new Set(sent.map((each) => (each as { actionId?: string }).actionId)).size).toBe(2);
+  });
+
+  test('gives the reason of the game for a refused action, and its own for anything else', async () => {
+    const { hub } = await play();
+    const refused = hub.act({});
+    await answer('action', error('refused', 'It is not your turn.'));
+    expect(await refused).toEqual({ ok: false, reason: 'It is not your turn.' });
+
+    const invalid = hub.act({});
+    await answer('action', error('invalid_message', 'Message data is not valid'));
+    expect(await invalid).toEqual({ ok: false, reason: 'That did not work. Try again.' });
+
+    const strange = hub.act({});
+    await answer('action', { ok: false, error: { code: 'refused', message: { a: 1 } } } as never);
+    expect(await strange).toEqual({ ok: false, reason: 'That did not work. Try again.' });
+
+    const accepted = hub.act({});
+    await answer('action', ok());
+    expect(await accepted).toEqual({ ok: true });
+  });
+
+  test('sends no action while reconnecting', async () => {
+    const { hub } = await play();
+    socket.drop();
+    expect(await hub.act({})).toMatchObject({ ok: false });
+    expect(socket.requests).toEqual([]);
+  });
+});
+
+test('says whether the server accepted what the host or player chose', async () => {
+  const { hub } = await start();
+  const requests = [
+    ['chooseGame', () => hub.chooseGame(null)],
+    ['startMatch', () => hub.startMatch()],
+    ['setWatching', () => hub.setWatching(true)],
+  ] as const;
+  for (const [name, send] of requests) {
+    const refused = send();
+    await answer(name, error('not_host'));
+    expect(await refused).toBe(false);
+    const accepted = send();
+    await answer(name, ok());
+    expect(await accepted).toBe(true);
+  }
 });

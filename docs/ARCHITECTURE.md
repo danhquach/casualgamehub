@@ -108,7 +108,7 @@ LOBBY --host starts--> PLAYING --outcome--> RESULTS --rematch / change game--> L
 
 - Room code: 6 characters, no look-alikes; share link `#/r/<CODE>` (hash route, because Pages has no server-side routing). Creating and joining share one rate limit.
 - The host picks the game and settings, starts, and can kick. If the host leaves or is offline for 60 s, the longest-present online player becomes host and stays host. A kicked player cannot join that room again.
-- Everyone online when a match starts gets a seat. Joining during a match means spectating until the next one.
+- Everyone online when a match starts gets a seat, except players who chose to only watch. With more players than the game allows, the match does not start until enough of them watch. Joining during a match means spectating until the next one.
 - A player who leaves during a match loses their seat; the match keeps their name.
 - Players stay in the room between games.
 - On disconnect a player shows as offline and keeps their place, name and seat for 10 minutes. Then they count as having left.

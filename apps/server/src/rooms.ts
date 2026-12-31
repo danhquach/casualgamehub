@@ -19,6 +19,8 @@ interface Member {
   player: Player;
   /** Null while the player is offline. */
   socket: HubSocket | null;
+  /** Wants no seat in the next match. */
+  watching: boolean;
   /** Offline for so long that someone else should be host. */
   away?: boolean;
   /** For `away` and for giving up the player's place. Run only while they are offline. */
@@ -145,13 +147,23 @@ export class Rooms {
     announce(room);
   }
 
-  /** Starts the chosen game with everyone who is online. */
+  setWatching({ playerId }: Player, watching: boolean): void {
+    const room = this.byPlayer.get(playerId);
+    const member = room?.members.get(playerId);
+    if (!room || !member || member.watching === watching) return;
+    member.watching = watching;
+    announce(room);
+  }
+
+  /** Starts the chosen game with everyone who is online and does not want to watch. */
   startMatch(host: Player): void {
     const room = this.roomOfHost(host);
     if (room.match?.running) throw new HubError('match_running');
     if (!room.game) throw new HubError('no_match');
     const game = this.gameOf(room.game);
-    const players = [...room.members.values()].filter(({ socket }) => socket);
+    const players = [...room.members.values()].filter(
+      ({ socket, watching }) => socket && !watching,
+    );
     const { minPlayers, maxPlayers } = game.manifest;
     if (players.length < minPlayers || players.length > maxPlayers) {
       throw new HubError('player_count');
@@ -212,6 +224,7 @@ export class Rooms {
     room.members.set(playerId, {
       player: member?.player ?? withUniqueName(room, player),
       socket,
+      watching: member?.watching ?? false,
       timers: [],
     });
     room.visited.add(playerId);
@@ -281,7 +294,11 @@ function announce(room: Room): void {
   const { code, hostId, members, game } = room;
   const match = room.match?.info() ?? null;
   const all = [...members.values()];
-  const players = all.map(({ player, socket }) => ({ ...player, online: socket !== null }));
+  const players = all.map(({ player, socket, watching }) => ({
+    ...player,
+    online: socket !== null,
+    watching,
+  }));
   for (const { socket } of all) {
     socket?.emit('room', { code, hostId, players, game, match });
   }

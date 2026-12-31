@@ -18,6 +18,7 @@ const me: RoomPlayer = {
   color: 'teal',
   avatar: 'otter',
   online: true,
+  watching: false,
 };
 
 const other: RoomPlayer = {
@@ -26,14 +27,26 @@ const other: RoomPlayer = {
   name: 'Calm Fox',
 };
 
+const yes = () => Promise.resolve(true);
+const hub = {
+  kick: yes,
+  chooseGame: yes,
+  startMatch: yes,
+  setWatching: yes,
+  act: () => Promise.resolve({ ok: true } as const),
+  now: () => 0,
+};
+
 const render = (problem: ErrorCode | null, players = [me], hostId = me.playerId) =>
   renderToStaticMarkup(
     <RoomPage
       me={me}
       room={{ code: 'BCDFGH', hostId, players, game: null, match: null }}
+      view={null}
       problem={problem}
+      online
       onRetry={() => {}}
-      onKick={() => Promise.resolve(true)}
+      hub={hub}
     />,
   );
 
@@ -75,4 +88,16 @@ test('names are shown as text', () => {
   const html = render(null, [{ ...me, name: '<b>x</b>' }]);
   expect(html).toContain('&lt;b&gt;x&lt;/b&gt;');
   expect(html).not.toContain('<b>');
+});
+
+test('the host chooses the game, and the others see that', () => {
+  expect(render(null)).toContain('Choose a game');
+  const asGuest = render(null, [me, other], other.playerId);
+  expect(asGuest).toContain('The host is choosing a game.');
+  expect(asGuest).not.toContain('<select');
+});
+
+test('players who only watch are marked', () => {
+  expect(render(null)).not.toContain('>watching<');
+  expect(render(null, [{ ...me, watching: true }])).toContain('>watching<');
 });

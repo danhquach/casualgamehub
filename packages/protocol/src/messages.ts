@@ -37,8 +37,10 @@ export const clientMessages = {
     data: z.strictObject({ game: chosenGameSchema.nullable() }),
     reply: z.strictObject({}),
   },
-  /** Host only. Everyone online plays the chosen game. */
+  /** Host only. Everyone online who does not want to watch plays the chosen game. */
   startMatch: { data: z.strictObject({}), reply: z.strictObject({}) },
+  /** Whether the player only wants to watch the next matches. Does not change a running one. */
+  setWatching: { data: z.strictObject({ watching: z.boolean() }), reply: z.strictObject({}) },
   /** A move in a match. The game checks the payload. */
   action: {
     data: z.strictObject({

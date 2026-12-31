@@ -6,6 +6,8 @@ import { playerSchema } from './player.ts';
 export const roomPlayerSchema = playerSchema.extend({
   /** False while they have no connection. Their place is kept for a while. */
   online: z.boolean(),
+  /** Gets no seat in the next match. */
+  watching: z.boolean(),
 });
 
 /**

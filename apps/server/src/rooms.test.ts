@@ -56,7 +56,7 @@ test('creating a room gives a code and puts the player in it', async () => {
 
   expect(code).toMatch(/^[A-Z0-9]{6}$/);
   expect(roomCodeSchema.parse(code)).toBe(code);
-  const players = [{ ...alice.me, online: true }];
+  const players = [{ ...alice.me, online: true, watching: false }];
   const room = { code, hostId: alice.me.playerId, players, game: null, match: null };
   expect(alice.seen).toEqual([room]);
 });

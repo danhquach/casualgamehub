@@ -1,10 +1,12 @@
 import {
   clientMessages,
+  errorSchema,
   DEV_VERSION,
   roomCodeSchema,
   serverMessages,
   SOCKET_PATH,
   type Ack,
+  type ChosenGame,
   type ClientData,
   type ClientMessage,
   type ClientReply,
@@ -21,6 +23,16 @@ import { loadToken, saveToken } from './token';
 /** Set for a deployed page. Without them, the server is at the same address as the page. */
 const { VITE_SERVER_URL: serverUrl = '/', VITE_VERSION: version = DEV_VERSION } = import.meta.env;
 
+/** What the player may see of a match. */
+export interface MatchView {
+  matchId: string;
+  version: number;
+  /** Only the game knows what is in it. */
+  view: unknown;
+}
+
+export type ActionResult = { ok: true } | { ok: false; reason: string };
+
 export type HubState =
   /** Not connected yet. Keeps trying. */
   | { status: 'connecting' }
@@ -34,6 +46,8 @@ export type HubState =
       me: Player;
       /** The latest room the server sent. Can be a room the player is just leaving. */
       room: Room | null;
+      /** The latest view the server sent. Can be of an earlier match than the one in the room. */
+      view: MatchView | null;
       /** Why the last attempt to create or join a room failed. */
       problem: ErrorCode | null;
     };
@@ -47,14 +61,27 @@ export interface Hub {
   createRoom(): Promise<string | null>;
   /** Removes a player from the room for good. Host only. False if that failed. */
   kick(playerId: string): Promise<boolean>;
+  /** Chooses the game for the next match, or none. Host only. False if that failed. */
+  chooseGame(game: ChosenGame | null): Promise<boolean>;
+  /** Host only. False if that failed. */
+  startMatch(): Promise<boolean>;
+  /** Whether to watch the next matches instead of playing. False if that failed. */
+  setWatching(watching: boolean): Promise<boolean>;
+  /** Makes a move in the match in the room. */
+  act(payload: unknown): Promise<ActionResult>;
+  /** The server's clock. */
+  now(): number;
   /** Joins the room with this code, or leaves the room for null. Rejoins it after a reconnect. */
   goTo(code: string | null): void;
   close(): void;
 }
 
 class RequestError extends Error {
-  constructor(readonly code: ErrorCode) {
-    super(code);
+  constructor(
+    readonly code: ErrorCode,
+    message: string = code,
+  ) {
+    super(message);
   }
 }
 
@@ -76,13 +103,20 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
   /** The server may still keep the player's place in a room they left. */
   let leaving = false;
   let leaves = 0;
+  /** How far the server's clock is ahead of the one of this device. */
+  let clockAhead = 0;
 
   function set(next: HubState) {
     state = next;
     onChange(next);
   }
 
-  function update(change: { me?: Player; room?: Room | null; problem?: ErrorCode | null }) {
+  function update(change: {
+    me?: Player;
+    room?: Room | null;
+    view?: MatchView | null;
+    problem?: ErrorCode | null;
+  }) {
     if ('me' in state) set({ ...state, ...change });
   }
 
@@ -95,7 +129,10 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       emitWithAck(name: M, data: ClientData<M>): Promise<Ack<M>>;
     };
     const ack = await send.emitWithAck(name, data);
-    if (!ack.ok) throw new RequestError(ack.error.code);
+    if (!ack.ok) {
+      const { code, message } = errorSchema.parse(ack.error);
+      throw new RequestError(code, message);
+    }
     return clientMessages[name].reply.parse(ack.data) as ClientReply<M>;
   }
 
@@ -112,8 +149,8 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     if (!ownsPlayer()) return stop('replaced');
     saveToken(token);
     // Shown until the server sends the room again.
-    const room = 'room' in state ? state.room : null;
-    set({ status: 'online', me, room, problem: null });
+    const { room, view } = 'room' in state ? state : { room: null, view: null };
+    set({ status: 'online', me, room, view, problem: null });
     if (leaving) leave();
     if (wanted !== null) void join(wanted);
   }
@@ -174,8 +211,18 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     else console.warn('The server sent a room this page does not understand');
   });
 
+  socket.on('view', (data) => {
+    const parsed = serverMessages.view.safeParse(data);
+    if (!parsed.success || !('view' in state)) return;
+    const { now, ...view } = parsed.data;
+    clockAhead = now - Date.now();
+    const { view: last } = state;
+    if (last?.matchId === view.matchId && last.version > view.version) return;
+    update({ view });
+  });
+
   socket.on('kicked', ({ code }) => {
-    if (code === wanted) update({ room: null, problem: 'kicked' });
+    if (code === wanted) update({ room: null, view: null, problem: 'kicked' });
   });
 
   /** For requests that only succeed or fail. The change itself comes in a message or the reply. */
@@ -197,6 +244,22 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     },
     rename: (name) => attempt(async () => update(await request('rename', { name }))),
     kick: (playerId) => attempt(async () => void (await request('kickPlayer', { playerId }))),
+    chooseGame: (game) => attempt(async () => void (await request('chooseGame', { game }))),
+    startMatch: () => attempt(async () => void (await request('startMatch', {}))),
+    setWatching: (watching) =>
+      attempt(async () => void (await request('setWatching', { watching }))),
+    async act(payload) {
+      const matchId = 'room' in state ? state.room?.match?.matchId : undefined;
+      if (!matchId || state.status !== 'online') return { ok: false, reason: 'Not connected.' };
+      try {
+        await request('action', { matchId, actionId: crypto.randomUUID(), payload });
+        return { ok: true };
+      } catch (error) {
+        const refused = error instanceof RequestError && error.code === 'refused';
+        return { ok: false, reason: refused ? error.message : 'That did not work. Try again.' };
+      }
+    },
+    now: () => Date.now() + clockAhead,
     async createRoom() {
       if (creating || state.status !== 'online') return null;
       creating = true;
@@ -221,7 +284,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       moves++;
       if (wanted !== null && code !== wanted) leave();
       wanted = code;
-      update({ room: null, problem: null });
+      update({ room: null, view: null, problem: null });
       if (code !== null) void join(code);
     },
     close() {

@@ -78,9 +78,11 @@ export function App() {
               key={code}
               me={state.me}
               room={room}
+              view={state.view}
               problem={state.problem}
+              online={state.status === 'online'}
               onRetry={() => hub.current?.goTo(code)}
-              onKick={async (playerId) => (await hub.current?.kick(playerId)) ?? false}
+              hub={hub.current!}
             />
           )}
         </fieldset>
