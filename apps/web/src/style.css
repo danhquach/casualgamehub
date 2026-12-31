@@ -126,6 +126,27 @@ select:disabled {
   background: var(--card);
 }
 
+/* So it does not cover what has the focus. */
+html:has(.closing) {
+  scroll-padding-top: 8rem;
+}
+
+/* Stays in view during a match. */
+.closing {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  gap: 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--bad);
+}
+
+@media (max-height: 30rem) {
+  .closing {
+    position: static;
+  }
+}
+
 /* Things next to each other that move to a new line when there is no room. */
 .row {
   display: flex;

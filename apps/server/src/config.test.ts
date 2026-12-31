@@ -8,6 +8,7 @@ test('defaults to port 3001 and local development origins', () => {
     version: 'dev',
     clientIpHeader: undefined,
     limitAddresses: true,
+    shutdownMs: 0,
   });
 });
 
@@ -30,6 +31,13 @@ test('address limits are only off when that is asked for exactly', () => {
   expect(readConfig({ ADDRESS_LIMITS: 'off' }).limitAddresses).toBe(false);
   expect(readConfig({ ADDRESS_LIMITS: 'on' }).limitAddresses).toBe(true);
   expect(() => readConfig({ ADDRESS_LIMITS: 'no' })).toThrow('ADDRESS_LIMITS');
+});
+
+test('reads how long a stop can take', () => {
+  expect(readConfig({ SHUTDOWN_SECONDS: '285' }).shutdownMs).toBe(285_000);
+  for (const value of ['-1', '1.5', '5m', '1000', ' ']) {
+    expect(() => readConfig({ SHUTDOWN_SECONDS: value })).toThrow('SHUTDOWN_SECONDS');
+  }
 });
 
 test('treats empty values as not set', () => {

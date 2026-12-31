@@ -1,4 +1,5 @@
 import type { Server as HttpServer } from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
 import {
   clientMessages,
   isClientMessage,
@@ -57,6 +58,8 @@ export interface SocketOptions {
   /** Every game players can choose. */
   games?: readonly Game[];
   log?: Log;
+  /** How long a player who is offline keeps their place, and a room without players is kept. */
+  holdMs?: number;
   /** Replaces some of the handlers, for tests. */
   handlers?: Partial<Handlers>;
   /** Messages over this limit are rejected with `rate_limited`. */
@@ -198,6 +201,12 @@ const errorText: Record<ErrorCode, string> = {
   refused: 'Not allowed now',
 };
 
+export type Hub = HubServer & {
+  metrics(): Metrics;
+  /** Before the server stops: tells everyone, and waits until nobody is in a room or time is up. */
+  warnAndWait(ms: number): Promise<void>;
+};
+
 export function attachSockets(
   http: HttpServer,
   {
@@ -207,6 +216,7 @@ export function attachSockets(
     addressLimits = ADDRESS_LIMITS,
     games = [],
     log = new Log(),
+    holdMs,
     handlers: overrides,
     messageLimit = { burst: 20, perSecond: 10 },
     roomLimit = { burst: 10, perSecond: 0.5 },
@@ -215,7 +225,7 @@ export function attachSockets(
     reportLimit = { burst: 5, perSecond: 1 / 60 },
     packetLimit = { burst: 100, perSecond: 50 },
   }: SocketOptions,
-): HubServer & { metrics(): Metrics } {
+): Hub {
   const addresses = addressLimits && new AddressLimits(addressLimits);
   const io: HubServer = new Server(http, {
     path: SOCKET_PATH,
@@ -254,7 +264,7 @@ export function attachSockets(
     });
   });
 
-  const rooms = new Rooms(undefined, undefined, undefined, games, log);
+  const rooms = new Rooms(holdMs, undefined, undefined, games, log);
   const handlers = {
     ...createHandlers(
       { roomLimit, renameLimit, setupLimit, reportLimit },
@@ -268,6 +278,8 @@ export function attachSockets(
   const messageLimiter = limiterPerConnection(messageLimit);
   const socketOf = new WeakMap<HubSocket['conn'], HubSocket>();
 
+  let closesAt: number | null = null;
+
   io.on('connection', (socket) => {
     // Our client never asks for a second socket, and Socket.IO would keep both.
     if (socketOf.get(socket.conn)?.connected) return void socket.conn.close(true);
@@ -275,6 +287,7 @@ export function attachSockets(
 
     socket.data.address = addressOf(socket.request, clientIpHeader);
     socket.emit('version', { version });
+    if (closesAt) socket.emit('closing', { msLeft: Math.max(0, closesAt - Date.now()) });
     const limiter = messageLimiter(socket);
     // Handles every message itself and never calls next(), so nothing reaches
     // socket.on() listeners without passing these checks.
@@ -314,6 +327,18 @@ export function attachSockets(
       ...rooms.counts(),
       errors: log.errorCounts(),
     }),
+    async warnAndWait(ms: number) {
+      closesAt = Date.now() + ms;
+      io.emit('closing', { msLeft: ms });
+      // Whoever is not in a room goes to the new server. Here, they could make a room that ends soon.
+      const connected = [...io.sockets.sockets.values()];
+      for (;;) {
+        const playing = rooms.sockets();
+        for (const socket of connected) if (!playing.has(socket)) socket.conn.close();
+        if (playing.size === 0 || Date.now() >= closesAt) return;
+        await sleep(500);
+      }
+    },
   });
 }
 

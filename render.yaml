@@ -9,6 +9,8 @@ services:
     buildCommand: pnpm install --frozen-lockfile && pnpm --filter @hub/server build
     startCommand: node apps/server/dist/main.js
     healthCheckPath: /healthz
+    # On a deploy, players on the old server can finish their match. This is the longest possible.
+    maxShutdownDelaySeconds: 300
     # The deploy job in .github/workflows/ci.yml starts a deploy once every check has passed.
     # "checksPass" would wait for that job, which waits for Render.
     autoDeployTrigger: 'off'
@@ -18,3 +20,6 @@ services:
       # Render is behind Cloudflare, which sets this header itself and refuses requests that bring one.
       - key: CLIENT_IP_HEADER
         value: cf-connecting-ip
+      # A little less than maxShutdownDelaySeconds, so the server ends by itself.
+      - key: SHUTDOWN_SECONDS
+        value: '285'

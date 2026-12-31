@@ -74,6 +74,12 @@ export class Rooms {
     return { room: room?.code, match: room?.match?.id };
   }
 
+  /** The connections of everyone who is in a room. */
+  sockets(): Set<HubSocket> {
+    const members = [...this.byCode.values()].flatMap((room) => [...room.members.values()]);
+    return new Set(members.flatMap(({ socket }) => socket ?? []));
+  }
+
   /** Only of rooms with someone online, and only who is online. */
   counts(): { rooms: number; players: number; matches: number } {
     const counts = { rooms: 0, players: 0, matches: 0 };

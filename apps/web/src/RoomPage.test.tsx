@@ -51,7 +51,7 @@ const render = (problem: ErrorCode | null, players = [me], hostId = me.playerId)
   );
 
 test.each<[ErrorCode, string]>([
-  ['room_not_found', 'This room does not exist.'],
+  ['room_not_found', 'This room does not exist'],
   ['room_full', 'This room is full.'],
   ['kicked', 'The host removed you from this room.'],
   ['rate_limited', 'Too many tries.'],

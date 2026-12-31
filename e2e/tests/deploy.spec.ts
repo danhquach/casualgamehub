@@ -53,3 +53,47 @@ test('the page runs only its own scripts and connects only to its server', async
   expect(await blocked).toEqual(['connect-src', 'script-src-elem']);
   await expect(page).toHaveTitle('Casual Game Hub');
 });
+
+test('players in a room are warned before the server stops, and told what happened', async ({
+  openPlayers,
+}) => {
+  const [page] = await openPlayers(1);
+  let serverIsNewer = false;
+  let send: (message: string) => void = () => {};
+  let cut = () => {};
+  await page.routeWebSocket(/socket\.io/, (client) => {
+    const server = client.connectToServer();
+    server.onMessage((message) => {
+      const newer = serverIsNewer && String(message).startsWith('42["version"');
+      client.send(newer ? '42["version",{"version":"newer"}]' : message);
+    });
+    send = (message) => client.send(message);
+    cut = () => {
+      void client.close();
+      void server.close();
+    };
+  });
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Create a room' }).click();
+  await expect(page.getByRole('heading', { name: /^Room / })).toBeVisible();
+
+  send('42["closing",{"msLeft":90000}]');
+  await expect(page.getByRole('alert')).toContainText('The server restarts soon');
+  await expect(page.getByRole('timer')).toHaveText(/^Time left: 1:(30|2\d)$/);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByRole('button', { name: 'Leave room' }).scrollIntoViewIfNeeded();
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+
+  serverIsNewer = true;
+  cut();
+  await expect(page.getByRole('status')).toContainText('your room is gone', RECONNECT);
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByRole('status')).toContainText('There is a new version.');
+  await expect(page.getByRole('status')).not.toContainText('gone');
+
+  // The new page still has the link to the old room.
+  serverIsNewer = false;
+  await page.goto('./#/r/BCDFGH');
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('or it is gone. Rooms end when');
+});

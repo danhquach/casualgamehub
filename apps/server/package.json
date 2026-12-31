@@ -7,6 +7,7 @@
     "dev": "tsx watch src/main.ts",
     "build": "vite build --ssr src/main.ts",
     "start": "node dist/main.js",
+    "load": "tsx load/run.ts",
     "typecheck": "tsc"
   },
   "dependencies": {
