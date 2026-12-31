@@ -12,9 +12,6 @@ const statusText = {
   reconnecting: 'Connection lost. Reconnecting…',
 };
 
-/** A fieldset without the browser's border and spacing. */
-const plain = { border: 0, margin: 0, padding: 0, minWidth: 0 };
-
 export function App() {
   const [state, setState] = useState<HubState>({ status: 'connecting' });
   const hub = useRef<Hub>(null);
@@ -38,10 +35,12 @@ export function App() {
     return (
       <main>
         <h1>Casual Game Hub</h1>
-        <p role="status">You are playing in another tab.</p>
-        <button type="button" onClick={() => hub.current?.reconnect()}>
-          Play here instead
-        </button>
+        <div className="card">
+          <p role="status">You are playing in another tab.</p>
+          <button type="button" className="main" onClick={() => hub.current?.reconnect()}>
+            Play here instead
+          </button>
+        </div>
       </main>
     );
   }
@@ -52,10 +51,12 @@ export function App() {
   return (
     <main>
       <h1>Casual Game Hub</h1>
-      <p role="status">{statusText[state.status]}</p>
+      <p role="status" className="muted">
+        {statusText[state.status]}
+      </p>
       {'me' in state && (
         // Disables everything in it, and keeps text the player is typing.
-        <fieldset disabled={state.status === 'reconnecting'} style={plain}>
+        <fieldset disabled={state.status === 'reconnecting'}>
           <Me
             chosenName={state.me.name}
             player={room?.players.find((p) => p.playerId === state.me.playerId) ?? state.me}

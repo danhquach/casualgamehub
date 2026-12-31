@@ -12,6 +12,7 @@ interface Props {
 /** Shows who the player is and lets them change their name. */
 export function Me({ chosenName, player, onRename }: Props) {
   const [editing, setEditing] = useState(false);
+  const [edited, setEdited] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -21,36 +22,43 @@ export function Me({ chosenName, player, onRename }: Props) {
       setError(`A name has ${MIN_NAME_LENGTH} to ${MAX_NAME_LENGTH} characters.`);
       return;
     }
-    const saved = await onRename(name.data);
-    setError(saved ? null : 'Your name was not changed. Try again.');
-    setEditing(!saved);
+    if (await onRename(name.data)) close();
+    else setError('Your name was not changed. Try again.');
+  }
+
+  function close() {
+    setError(null);
+    setEditing(false);
+    setEdited(true);
   }
 
   if (!editing) {
     return (
-      <p>
-        You are <PlayerBadge player={player} />{' '}
-        <button type="button" onClick={() => setEditing(true)}>
-          Change name
-        </button>
-      </p>
+      <div className="card">
+        <p className="row">
+          You are <PlayerBadge player={player} />{' '}
+          {/* Gets the focus back after editing. */}
+          <button type="button" autoFocus={edited} onClick={() => setEditing(true)}>
+            Change name
+          </button>
+        </p>
+      </div>
     );
   }
   return (
-    <form onSubmit={(event) => void save(event)}>
-      <label>
-        Your name <input name="name" defaultValue={chosenName} autoComplete="off" autoFocus />
-      </label>{' '}
-      <button type="submit">Save</button>{' '}
-      <button
-        type="button"
-        onClick={() => {
-          setError(null);
-          setEditing(false);
-        }}
-      >
-        Cancel
-      </button>
+    <form className="card" onSubmit={(event) => void save(event)}>
+      <div className="row">
+        <label className="field">
+          Your name
+          <input name="name" defaultValue={chosenName} autoComplete="off" autoFocus />
+        </label>
+        <button type="submit" className="main">
+          Save
+        </button>
+        <button type="button" onClick={close}>
+          Cancel
+        </button>
+      </div>
       {error && <p role="alert">{error}</p>}
     </form>
   );
