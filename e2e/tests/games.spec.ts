@@ -107,8 +107,8 @@ test('late joiners watch, and the room stays together for the next match', async
 
   // A reload keeps the seat.
   await alice.reload();
-  await alice.getByRole('button', { name: 'Place my ships at random' }).click();
-  await expect(alice.getByRole('button', { name: 'Place my ships at random' })).toHaveCount(0);
+  await alice.getByRole('button', { name: 'Ready' }).click();
+  await expect(alice.getByRole('button', { name: 'Ready' })).toHaveCount(0);
 
   await bob.getByRole('button', { name: 'Leave room' }).click();
   await expect(title(alice, 'You won!')).toBeVisible();
@@ -141,9 +141,9 @@ test('when the screen of a game fails, the page shows an error and goes on', asy
   await expect(alice.getByRole('alert')).toContainText('The game cannot be shown.');
   expect(scripts).toBe(1);
   await expect(players(alice)).toHaveCount(2);
-  await expect(bob.getByRole('button', { name: 'Place my ships at random' })).toBeVisible();
+  await expect(bob.getByRole('button', { name: 'Ready' })).toBeVisible();
 
   await alice.unroute(/assets\/client-.*\.js/);
   await alice.getByRole('button', { name: 'Reload' }).click();
-  await expect(alice.getByRole('button', { name: 'Place my ships at random' })).toBeVisible();
+  await expect(alice.getByRole('button', { name: 'Ready' })).toBeVisible();
 });

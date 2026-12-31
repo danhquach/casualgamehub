@@ -52,6 +52,11 @@ h2 {
   font-size: 1.25rem;
 }
 
+/* Room for a game. */
+main:has(.match) {
+  max-width: 60rem;
+}
+
 /* Only focused by the page itself, so a screen reader continues from there. */
 h2:focus {
   outline: none;

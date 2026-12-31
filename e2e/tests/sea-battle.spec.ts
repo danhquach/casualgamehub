@@ -1,0 +1,229 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from '../players';
+
+const PHONE_WIDTH = 320;
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const grid = (page: Page, name: string | RegExp) => page.getByRole('grid', { name });
+const ships = (water: Locator) => water.getByRole('button', { name: /Flagship|Galleon|Frigate|Cutter|Sloop/ });
+const myTurn = (page: Page) => page.getByText('Your turn.');
+
+async function cellNames(cells: Locator): Promise<string[]> {
+  const labels = await cells.evaluateAll((all) => all.map((cell) => cell.getAttribute('aria-label')!));
+  return labels.map((label) => label.split(',')[0]!);
+}
+
+/** The first player makes a room and starts, the others join. From the third on, they watch. */
+async function start([host, ...guests]: Page[]) {
+  await host!.goto('./');
+  await button(host!, 'Create a room').click();
+  await host!.getByRole('combobox', { name: 'Game', exact: true }).selectOption('Sea Battle');
+  for (const [i, guest] of guests.entries()) {
+    await guest.goto(host!.url());
+    if (i > 0) await guest.getByLabel('Only watch').check();
+  }
+  await button(host!, 'Start').click();
+}
+
+/** The one of these two who has the first turn, once both are ready. */
+async function firstToShoot(one: Page, other: Page): Promise<Page> {
+  await expect(one.getByText(/turn\./)).toBeVisible();
+  return (await myTurn(one).isVisible()) ? one : other;
+}
+
+async function rename(page: Page, name: string) {
+  await button(page, 'Change name').click();
+  await page.getByLabel('Your name').fill(name);
+  await button(page, 'Save').click();
+}
+
+test('a full match, with a reload and a new name on the way', async ({ openPlayers }) => {
+  const [alice, bob, carol] = await openPlayers(3);
+  await start([alice, bob, carol]);
+  await expect(carol.getByText(/^Waiting for .+ and .+ to place the ships/)).toBeVisible();
+  await button(alice, 'Randomise').click();
+  await button(alice, 'Ready').click();
+  await expect(alice.getByText(/^Waiting for .+ to place the ships/)).toBeVisible();
+  await button(bob, 'Ready').click();
+
+  // Alice knows where to shoot, because the test looks at Bob's screen. Bob only hits water.
+  const targets = await cellNames(ships(grid(bob, 'Your ships')));
+  expect(targets).toHaveLength(17);
+  const hidden = new Set(await cellNames(ships(grid(alice, 'Your ships'))));
+  const all = await cellNames(grid(alice, 'Your ships').getByRole('button'));
+  const water = all.filter((cell) => !hidden.has(cell));
+  for (const page of [alice, carol]) {
+    await expect(grid(page, /ships/)).toHaveCount(2);
+    const seen = await cellNames(ships(grid(page, /'s ships/)));
+    expect(seen).toEqual([]);
+  }
+
+  const shoot = async (page: Page, cell: string) => {
+    await grid(page, /'s ships/).getByRole('button', { name: cell, exact: true }).click();
+    await expect(page.getByText(`You shot at ${cell} and`)).toBeVisible();
+  };
+  if ((await firstToShoot(alice, bob)) === bob) await shoot(bob, water.pop()!);
+
+  for (const [i, target] of targets.entries()) {
+    await expect(myTurn(alice)).toBeVisible();
+    await shoot(alice, target);
+    if (i === targets.length - 1) break;
+    await expect(myTurn(bob)).toBeVisible();
+
+    if (i === 4) {
+      await bob.reload();
+      await expect(myTurn(bob)).toBeVisible();
+      await expect(ships(grid(bob, 'Your ships'))).toHaveCount(17);
+      await expect(grid(bob, 'Your ships').getByRole('button', { name: /hit|sunk/ })).toHaveCount(5);
+    }
+    if (i === 6) {
+      await rename(bob, '<b>Bob</b>');
+      await expect(grid(alice, "<b>Bob</b>'s ships")).toBeVisible();
+      await expect(alice.getByText("<b>Bob</b>'s turn.")).toBeVisible();
+      await expect(grid(carol, "<b>Bob</b>'s ships")).toBeVisible();
+    }
+    await shoot(bob, water.pop()!);
+  }
+
+  await expect(alice.getByRole('heading', { name: 'You won!' })).toBeVisible();
+  await expect(alice.getByText("<b>Bob</b>'s ships are all sunk.")).toBeVisible();
+  await expect(carol.getByRole('listitem').filter({ hasText: /^\w+ sunk$/ })).toHaveCount(5);
+  // Now everyone sees where Alice's ships were.
+  await expect(ships(grid(bob, /'s ships/))).toHaveCount(17);
+});
+
+test('ships are placed and shots fired with only a keyboard', async ({ openPlayers }) => {
+  const [alice, bob] = await openPlayers(2);
+  await start([alice, bob]);
+  const { keyboard } = alice;
+  await button(alice, 'Sloop (2)').focus();
+  await keyboard.press('Enter');
+  await expect(button(alice, 'Sloop (2)')).toHaveAttribute('aria-pressed', 'true');
+
+  await keyboard.press('Tab');
+  const first = grid(alice, 'Your ships').getByRole('button').first();
+  await expect(first).toBeFocused();
+  await keyboard.press('ArrowLeft');
+  await expect(first).toBeFocused();
+  await keyboard.press('ArrowDown');
+  await keyboard.press('ArrowRight');
+  await expect(grid(alice, 'Your ships').getByRole('button').nth(11)).toBeFocused();
+  await keyboard.press('Tab');
+  await expect(button(alice, 'Turn Sloop')).toBeFocused();
+  const before = await cellNames(ships(grid(alice, 'Your ships')));
+  await keyboard.press('Enter');
+  await expect.poll(() => cellNames(ships(grid(alice, 'Your ships')))).not.toEqual(before);
+  await keyboard.press('Tab');
+  await keyboard.press('Tab');
+  await expect(button(alice, 'Ready')).toBeFocused();
+  await keyboard.press('Enter');
+  await expect(alice.getByText(/^Waiting for/)).toBeVisible();
+  await expect(alice.locator(':focus')).toContainText('Waiting for');
+
+  await button(bob, 'Ready').click();
+  if ((await firstToShoot(alice, bob)) === bob) {
+    await grid(bob, /'s ships/).getByRole('button').first().click();
+  }
+  await expect(myTurn(alice)).toBeVisible();
+  await keyboard.press('Tab');
+  await keyboard.press('ArrowRight');
+  await keyboard.press('Space');
+  await expect(alice.getByText('You shot at B1 and')).toBeVisible();
+  // The focus stays, also while the other player has their turn.
+  await expect(grid(alice, /'s ships/).getByRole('button').nth(1)).toBeFocused();
+});
+
+test('a move that is refused says why, and can be made again', async ({ openPlayers }) => {
+  const [alice, bob] = await openPlayers(2);
+  /** "late": the refusal comes after the view of the next turn, as when the time runs out. */
+  let refusing: boolean | 'late' = true;
+  await alice.routeWebSocket(/socket/, (page) => {
+    const server = page.connectToServer();
+    let late: string | undefined;
+    const refuse = (id: string) => {
+      const error = { code: 'refused', message: 'The <b>sea</b> is closed.' };
+      page.send(`43${id}${JSON.stringify([{ ok: false, error }])}`);
+    };
+    page.onMessage((message) => {
+      const id = /^42(\d+)\["action"/.exec(String(message))?.[1];
+      if (id && refusing === true) return refuse(id);
+      if (id && refusing === 'late') late = id;
+      server.send(message);
+    });
+    server.onMessage((message) => {
+      if (late && String(message).startsWith(`43${late}[`)) return refuse(late);
+      page.send(message);
+    });
+  });
+  await start([alice, bob]);
+  await button(alice, 'Ready').click();
+  await expect(alice.getByRole('alert')).toHaveText('The <b>sea</b> is closed.');
+  refusing = false;
+  await button(alice, 'Ready').click();
+  await expect(alice.getByText(/^Waiting for/)).toBeVisible();
+  await expect(alice.getByRole('alert')).toHaveCount(0);
+  await expect(ships(grid(alice, 'Your ships'))).toHaveCount(17);
+
+  // The reason goes away with the turn it was about.
+  await button(bob, 'Ready').click();
+  const target = grid(alice, /'s ships/).getByRole('button', { name: 'A1', exact: true });
+  if ((await firstToShoot(alice, bob)) === bob) {
+    await grid(bob, /'s ships/).getByRole('button').first().click();
+  }
+  await expect(myTurn(alice)).toBeVisible();
+  refusing = true;
+  await target.click();
+  await expect(alice.getByRole('alert')).toBeVisible();
+  refusing = false;
+  await target.click();
+  await expect(alice.getByText('You shot at A1')).toBeVisible();
+  await expect(alice.getByRole('alert')).toHaveCount(0);
+
+  const shoot = (page: Page, cell: string) =>
+    grid(page, /'s ships/).getByRole('button', { name: cell, exact: true }).click();
+  await shoot(bob, 'B2');
+  await expect(myTurn(alice)).toBeVisible();
+  refusing = 'late';
+  await shoot(alice, 'B1');
+  await expect(myTurn(bob)).toBeVisible();
+  await expect(alice.getByRole('alert')).toBeVisible();
+  await shoot(bob, 'C2');
+  await expect(myTurn(alice)).toBeVisible();
+  await expect(alice.getByRole('alert')).toHaveCount(0);
+});
+
+test('on a small phone, ships are moved and shots fired by touch, and everything fits', async ({
+  openPlayers,
+}) => {
+  const viewport = { width: PHONE_WIDTH, height: 568 };
+  const [alice, bob] = await openPlayers(2, { viewport, hasTouch: true, isMobile: true });
+  await start([alice, bob]);
+  const mine = grid(alice, 'Your ships');
+  await button(alice, 'Sloop (2)').tap();
+  // A cell where the ship has room, whichever way it lies.
+  const labels = mine.getByRole('button').evaluateAll((all) => all.map((cell) => cell.ariaLabel!));
+  const isWater = (label?: string) => /^[A-J]\d+$/.test(label ?? '');
+  const target = (await labels).findIndex((label, i, all) =>
+    [label, i % 10 < 9 ? all[i + 1] : '', all[i + 10]].every(isWater),
+  );
+  await mine.getByRole('button').nth(target).tap();
+  await expect(mine.getByRole('button').nth(target)).toHaveAccessibleName(/, Sloop, chosen$/);
+  await button(alice, 'Turn Sloop').tap();
+  await expect(mine.getByRole('button', { name: 'Sloop, chosen' })).toHaveCount(2);
+  await expectToFit(alice);
+
+  await button(alice, 'Ready').tap();
+  await button(bob, 'Ready').tap();
+  const first = await firstToShoot(alice, bob);
+  await grid(first, /'s ships/).getByRole('button', { name: 'C3', exact: true }).tap();
+  await expect(first.getByText('You shot at C3')).toBeVisible();
+  await expectToFit(alice);
+});
+
+/** Nothing sticks out at the side, and cells are big enough to tap. */
+async function expectToFit(page: Page) {
+  expect(await page.locator('html').evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(PHONE_WIDTH);
+  const cell = (await page.getByRole('gridcell').getByRole('button').first().boundingBox())!;
+  expect(cell.width).toBeGreaterThanOrEqual(24);
+  expect(cell.height).toBeGreaterThanOrEqual(24);
+}

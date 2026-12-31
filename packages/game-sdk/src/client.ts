@@ -1,3 +1,6 @@
+// Every package that uses this one gets it too. An import would end up in the bundle.
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference path="./css.d.ts" />
 import type { ComponentType } from 'react';
 import type { SeatId, SeatStatus } from './game.ts';
 
