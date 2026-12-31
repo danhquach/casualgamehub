@@ -149,7 +149,8 @@ Size: M | Labels: infra | Depends on: T-02, T-11
 Friends can actually open it.
 
 - [ ] The web client is served from GitHub Pages and works under the `/casualgamehub/` base path, including room links and reload
-- [ ] The game server runs on a separate always-on host over WSS (host to be chosen) and accepts only the Pages origin and local development
+- [ ] The game server runs on Render's free plan over WSS, configured by `render.yaml` in the repo, and accepts only the Pages origin and local development
+- [ ] While the server wakes from sleep (about a minute), the client shows a "waking up the server" screen, then connects by itself
 - [ ] Merge to main deploys client and server automatically once CI passes; a version mismatch prompts players to refresh
 - [ ] A post-deploy smoke test creates and joins a room
 - [ ] Rollback steps are documented and tried once

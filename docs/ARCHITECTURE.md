@@ -1,6 +1,6 @@
 # Casual Game Hub: architecture plan
 
-Status: DRAFT for review
+Status: approved
 
 ## 1. Goal
 
@@ -20,7 +20,7 @@ A browser hub where friends open a link, get a random name they can change, and 
 | D5 | Room state in memory, single server process | Simplest thing that works for friend groups | Redis/Postgres now. **Cost: a deploy or crash ends live games** |
 | D6 | Send the full per-player view on every change | Views are a few KB; no diff bugs | Delta sync |
 | D7 | Modules are built in at compile time | Type-safe, simple to test | Runtime plugins: would need sandboxing |
-| D8 | Web client on GitHub Pages; game server on a separate WebSocket host (**host to be chosen**) | Pages is free and already with the repo, but serves static files only and cannot run the server | Pages alone with one player's browser acting as server: that player could read all secrets, and closing their tab ends the game |
+| D8 | Web client on GitHub Pages; game server on Render's free plan | Pages is free and already with the repo, but serves static files only and cannot run the server. Render runs a standard Node server. **Cost: it sleeps after 15 minutes without traffic, which clears open rooms, and takes about a minute to wake** | Pages alone with one player's browser acting as server: that player could read all secrets, and closing their tab ends the game |
 
 ## 3. Layout
 
@@ -142,4 +142,4 @@ Naming: "Battleship" and "Codenames" are commercial product names and this repo 
 | Contract does not fit later games | Built alongside Sea Battle; reviewed before the second game starts |
 | Deploy kills live games | Accepted in v1; players get a warning banner. State is JSON, so persistence can be added later |
 | Match-3 feels laggy | Animate the swap immediately, reconcile with the server; measured in its own ticket |
-| Host sleeps idle instances | Pick hosting that supports long-lived WebSockets and always-on |
+| Render sleeps when idle | WebSocket messages count as traffic, so active games stay up; the client shows a "waking up the server" screen |
