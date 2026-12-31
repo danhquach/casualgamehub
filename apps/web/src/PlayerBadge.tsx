@@ -1,6 +1,6 @@
 import type { Avatar, Color, Player } from '@hub/protocol';
 
-const emoji: Record<Avatar, string> = {
+export const avatarEmoji: Record<Avatar, string> = {
   badger: '🦡',
   bear: '🐻',
   camel: '🐫',
@@ -27,7 +27,8 @@ const emoji: Record<Avatar, string> = {
   whale: '🐳',
 };
 
-const background: Record<Color, string> = {
+/** Light enough for black text. */
+export const playerColor: Record<Color, string> = {
   red: '#f28b82',
   orange: '#fbbc75',
   yellow: '#fff07a',
@@ -46,9 +47,9 @@ export function PlayerBadge({ player }: { player: Player }) {
       <span
         className="avatar"
         aria-hidden="true"
-        style={{ background: background[player.color] }}
+        style={{ background: playerColor[player.color] }}
       >
-        {emoji[player.avatar]}
+        {avatarEmoji[player.avatar]}
       </span>{' '}
       {/* "auto" keeps a right-to-left name from reordering the text around it. */}
       <strong dir="auto">{player.name}</strong>

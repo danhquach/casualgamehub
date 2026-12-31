@@ -63,6 +63,8 @@ export interface SocketOptions {
   roomLimit?: RateLimit;
   /** Renames over this limit are rejected with `rate_limited`: each one is sent to the whole room. */
   renameLimit?: RateLimit;
+  /** The same for choosing and starting games, and for choosing to watch. */
+  setupLimit?: RateLimit;
   /** A connection over this limit is closed. Counts every packet, including ones that never become a message. */
   packetLimit?: RateLimit;
 }
@@ -72,6 +74,7 @@ export const MAX_PAYLOAD_BYTES = 16 * 1024;
 function createHandlers(
   roomLimit: RateLimit,
   renameLimit: RateLimit,
+  setupLimit: RateLimit,
   addresses: AddressLimits | null,
   games: readonly Game[],
 ): Handlers {
@@ -79,11 +82,16 @@ function createHandlers(
   const rooms = new Rooms(undefined, undefined, undefined, games);
   const roomLimiter = limiterPerConnection(roomLimit);
   const renameLimiter = limiterPerConnection(renameLimit);
+  const setupLimiter = limiterPerConnection(setupLimit);
 
   function limitRooms(socket: HubSocket) {
     const allowed =
       roomLimiter(socket).take() && (addresses?.takeRoom(socket.data.address) ?? true);
     if (!allowed) throw new HubError('rate_limited');
+  }
+
+  function limitSetup(socket: HubSocket) {
+    if (!setupLimiter(socket).take()) throw new HubError('rate_limited');
   }
 
   return {
@@ -114,11 +122,18 @@ function createHandlers(
       return {};
     },
     chooseGame: (socket, { game }) => {
+      limitSetup(socket);
       rooms.chooseGame(identities.playerOf(socket), game);
       return {};
     },
     startMatch: (socket) => {
+      limitSetup(socket);
       rooms.startMatch(identities.playerOf(socket));
+      return {};
+    },
+    setWatching: (socket, { watching }) => {
+      limitSetup(socket);
+      rooms.setWatching(identities.playerOf(socket), watching);
       return {};
     },
     action: (socket, action) => {
@@ -168,6 +183,7 @@ export function attachSockets(
     messageLimit = { burst: 20, perSecond: 10 },
     roomLimit = { burst: 10, perSecond: 0.5 },
     renameLimit = { burst: 5, perSecond: 0.5 },
+    setupLimit = { burst: 10, perSecond: 1 },
     packetLimit = { burst: 100, perSecond: 50 },
   }: SocketOptions,
 ): HubServer {
@@ -209,7 +225,10 @@ export function attachSockets(
     });
   });
 
-  const handlers = { ...createHandlers(roomLimit, renameLimit, addresses, games), ...overrides };
+  const handlers = {
+    ...createHandlers(roomLimit, renameLimit, setupLimit, addresses, games),
+    ...overrides,
+  };
   const messageLimiter = limiterPerConnection(messageLimit);
 
   io.on('connection', (socket) => {

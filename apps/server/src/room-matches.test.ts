@@ -138,6 +138,33 @@ test('a match needs a game and the right number of players who are online', asyn
   expect(await crowd[0]!.send('startMatch', {})).toBe('player_count');
 });
 
+test('players who only want to watch get no seat', async () => {
+  const { url, code, all } = await roomOf(3);
+  const [alice, bob, carol] = all as [Visitor, Visitor, Visitor];
+  await alice.send('chooseGame', { game: COUNTER });
+  await bob.send('setWatching', { watching: true });
+  await vi.waitFor(() => expect(alice.room().players[1]!.watching).toBe(true));
+
+  // Reconnecting keeps the choice.
+  bob.client.disconnect();
+  const back = await visit(url, bob.token);
+  await back.send('joinRoom', { code });
+  expect(back.room().players[1]).toMatchObject({ online: true, watching: true });
+
+  await alice.send('startMatch', {});
+  const seated = alice.room().match!.seats.map(({ player }) => player.playerId);
+  expect(seated).toEqual([alice.me.playerId, carol.me.playerId]);
+  await vi.waitFor(() => expect(back.views.at(-1)?.view.lucky).toBeNull());
+  expect(await back.add(1)).toBe('not_seated');
+
+  // During the match, it is about the next one.
+  await carol.send('setWatching', { watching: true });
+  await alice.add(1);
+  expect(await carol.add(1)).toBe('ok');
+  await carol.send('leaveRoom', {});
+  expect(await alice.send('startMatch', {})).toBe('player_count');
+});
+
 test('during a match, the game cannot be changed or started again', async () => {
   const { all } = await matchOf(2);
   expect(await all[0]!.send('chooseGame', { game: null })).toBe('match_running');
@@ -301,4 +328,18 @@ test('a deadline reaches everyone in the room', async () => {
   for (const { views } of all) {
     await vi.waitFor(() => expect(views.at(-1)?.view.turn).toBe('seat-2'));
   }
+});
+
+test('choosing, starting and watching share a limit, because everyone gets the room each time', async () => {
+  const games = [counter as Game];
+  const { url } = await startServer({ games, setupLimit: { burst: 3, perSecond: 0 } });
+  const alice = await visit(url);
+  await alice.send('createRoom', {});
+  expect(await alice.send('chooseGame', { game: COUNTER })).toBe('ok');
+  expect(await alice.send('setWatching', { watching: true })).toBe('ok');
+  expect(await alice.send('startMatch', {})).toBe('player_count');
+  expect(await alice.send('setWatching', { watching: false })).toBe('rate_limited');
+  expect(await alice.send('chooseGame', { game: null })).toBe('rate_limited');
+  expect(await alice.send('startMatch', {})).toBe('rate_limited');
+  expect(alice.room()).toMatchObject({ game: COUNTER, players: [{ watching: true }] });
 });

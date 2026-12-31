@@ -44,15 +44,13 @@ export function Home({ problem, onCreate }: Props) {
       </section>
       <section className="card">
         <h2>Games</h2>
-        {games.length === 0 ? (
-          <p className="muted">No games yet.</p>
-        ) : (
-          <ul>
-            {games.map((game) => (
-              <li key={game.id}>{game.name}</li>
-            ))}
-          </ul>
-        )}
+        <ul>
+          {games.map(({ id, name, minPlayers: min, maxPlayers: max }) => (
+            <li key={id}>
+              {name}, for {min === max ? min : `${min} to ${max}`} players
+            </li>
+          ))}
+        </ul>
       </section>
     </>
   );
