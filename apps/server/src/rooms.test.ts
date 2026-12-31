@@ -188,6 +188,93 @@ test('creating and joining rooms share a limit that is lower than for other mess
   expect(await join(await visit(url), code)).toBe('ok');
 });
 
+const rename = ({ client }: Visitor, name: string) =>
+  client.timeout(2000).emitWithAck('rename', { name });
+const names = (room: Room | undefined) => room?.players.map((player) => player.name);
+
+describe('renaming', () => {
+  test('everyone in the room sees the new name at once, in the same position', async () => {
+    const { all } = await visitors(2);
+    const [alice, bob] = all as [Visitor, Visitor];
+    await join(bob, await create(alice));
+
+    expect(await rename(alice, '  Alice\u{200b} ')).toEqual({
+      ok: true,
+      data: { me: { ...alice.me, name: 'Alice' } },
+    });
+    await vi.waitFor(() => expect(names(bob.seen.at(-1))).toEqual(['Alice', bob.me.name]));
+    expect(alice.seen.at(-1)).toEqual(bob.seen.at(-1));
+  });
+
+  test('works outside a room and is kept when coming back', async () => {
+    const { url, all } = await visitors(1);
+    const alice = all[0]!;
+    expect(await rename(alice, 'Alice')).toMatchObject({ ok: true });
+    alice.client.disconnect();
+
+    const back = await visit(url, alice.token);
+    expect(back.me).toEqual({ ...alice.me, name: 'Alice' });
+    await create(back);
+    expect(names(back.seen.at(-1))).toEqual(['Alice']);
+  });
+
+  test('a duplicate gets a number, in that room only', async () => {
+    const { all } = await visitors(3);
+    const [alice, bob, carol] = all as [Visitor, Visitor, Visitor];
+    for (const visitor of all) await rename(visitor, 'Sam');
+    const code = await create(alice);
+    await join(bob, code);
+    await join(carol, code);
+    expect(names(carol.seen.at(-1))).toEqual(['Sam', 'Sam 2', 'Sam 3']);
+
+    // Saving the same name again keeps the number, and does not count the player's own.
+    expect(await rename(bob, 'sam')).toMatchObject({ data: { me: { name: 'sam' } } });
+    expect(names(bob.seen.at(-1))).toEqual(['Sam', 'sam 2', 'Sam 3']);
+
+    await create(carol);
+    expect(names(carol.seen.at(-1))).toEqual(['Sam']);
+  });
+
+  test.each([['J'], ['a'.repeat(21)], ['\u{202e}\u{200b}'], [''], [null], [{ length: 5 }]])(
+    'the name %j is refused and changes nothing',
+    async (name) => {
+      const { all } = await visitors(1);
+      const alice = all[0]!;
+      await create(alice);
+      expect(await rename(alice, name as string)).toMatchObject({
+        error: { code: 'invalid_message' },
+      });
+      expect(alice.seen).toHaveLength(1);
+    },
+  );
+
+  test('the room is not told when the name stays the same', async () => {
+    const { all } = await visitors(1);
+    const alice = all[0]!;
+    await rename(alice, 'Alice');
+    await create(alice);
+    await rename(alice, 'Alice');
+    await rename(alice, 'Alicia');
+    expect(alice.seen.map(names)).toEqual([['Alice'], ['Alicia']]);
+  });
+
+  test('has its own limit', async () => {
+    const { all } = await visitors(1, { renameLimit: { burst: 1, perSecond: 0 } });
+    const alice = all[0]!;
+    expect(await rename(alice, 'Alice')).toMatchObject({ ok: true });
+    expect(await rename(alice, 'Alicia')).toMatchObject({ error: { code: 'rate_limited' } });
+    await create(alice);
+    expect(names(alice.seen.at(-1))).toEqual(['Alice']);
+  });
+
+  test('needs a player', async () => {
+    const { url } = await startServer();
+    expect(await open(url).emitWithAck('rename', { name: 'Sam' })).toMatchObject({
+      error: { code: 'no_player' },
+    });
+  });
+});
+
 describe('empty rooms', () => {
   const minutes = (count: number) => count * 60_000;
 

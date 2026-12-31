@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { nameSchema } from './name.ts';
 import { playerSchema, tokenSchema } from './player.ts';
 import { roomCodeSchema, roomSchema } from './room.ts';
 
@@ -14,6 +15,11 @@ export const clientMessages = {
   hello: {
     data: z.strictObject({ token: z.string().nullable() }),
     reply: z.strictObject({ token: tokenSchema, me: playerSchema }),
+  },
+  /** Changes the player's name. Works at any time; everyone in the room is told. */
+  rename: {
+    data: z.strictObject({ name: nameSchema }),
+    reply: z.strictObject({ me: playerSchema }),
   },
   /** Makes a room and joins it. */
   createRoom: { data: z.strictObject({}), reply: z.strictObject({ code: roomCodeSchema }) },

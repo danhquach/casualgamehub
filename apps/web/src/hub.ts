@@ -33,6 +33,8 @@ export type HubState =
 export interface Hub {
   /** Takes the player back from another tab. */
   reconnect(): void;
+  /** Changes the player's name. False if that failed. */
+  rename(name: string): Promise<boolean>;
   /** Makes a room, joins it and gives its code, or null if that failed. */
   createRoom(): Promise<string | null>;
   /** Joins the room with this code, or leaves the room for null. Rejoins it after a reconnect. */
@@ -65,7 +67,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     onChange(next);
   }
 
-  function update(change: { room?: Room | null; problem?: ErrorCode | null }) {
+  function update(change: { me?: Player; room?: Room | null; problem?: ErrorCode | null }) {
     if (state.status === 'online') set({ ...state, ...change });
   }
 
@@ -142,6 +144,14 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       claimPlayer();
       set({ status: 'connecting' });
       socket.connect();
+    },
+    async rename(name) {
+      try {
+        update(await request('rename', { name }));
+        return true;
+      } catch {
+        return false;
+      }
     },
     async createRoom() {
       if (creating || state.status !== 'online') return null;

@@ -89,7 +89,7 @@ Rules:
 
 - On first visit the server issues a public `playerId`, a secret 128-bit session token (kept in localStorage) and a random name such as "Brave Otter".
 - Rename any time, including mid-game; everyone sees it at once.
-- Names: 2-20 characters after trimming, control/invisible characters stripped, always rendered as text. A duplicate in a room gets a suffix ("Sam 2").
+- Names: 2-20 characters after trimming, control/invisible characters stripped, always rendered as text. A duplicate in a room gets a suffix ("Sam 2"), also when it only differs in case or by common look-alike letters. The suffix belongs to the room; the player's own name stays as typed.
 - Each player also gets a colour and avatar so they can be told apart at a glance.
 - The browser sends its token in the first message, `hello`. An unknown one gets a new identity.
 - Identities are in memory only, so a server restart or sleep gives everyone a new one. Past 10,000 offline players, the one offline longest is forgotten.

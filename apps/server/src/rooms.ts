@@ -7,10 +7,11 @@ import {
 } from '@hub/protocol';
 import { HubError } from './hub-error';
 import type { HubSocket } from './sockets';
+import { uniqueName } from './unique-name';
 
 interface Room {
   code: string;
-  /** Longest in the room first. */
+  /** Longest in the room first. Names are unique in the room, so they can differ from the player's own. */
   members: Map<HubSocket, Player>;
   /** Deletes the room. Runs only while it is empty. */
   expiry?: NodeJS.Timeout;
@@ -58,14 +59,33 @@ export class Rooms {
     announce(room);
   }
 
+  /** Shows the player's new name to everyone in their room, if they are in one. */
+  update(socket: HubSocket, player: Player): void {
+    const room = this.current.get(socket);
+    if (!room) return;
+    const before = room.members.get(socket)?.name;
+    place(room, socket, player);
+    if (room.members.get(socket)?.name !== before) announce(room);
+  }
+
   private enter(socket: HubSocket, player: Player, room: Room): void {
     if (!this.current.has(socket)) socket.once('disconnect', () => this.leave(socket));
     this.leave(socket);
     clearTimeout(room.expiry);
-    room.members.set(socket, player);
+    place(room, socket, player);
     this.current.set(socket, room);
     announce(room);
   }
+}
+
+function place({ members }: Room, socket: HubSocket, player: Player): void {
+  const others = [...members].filter(([other]) => other !== socket);
+  const name = uniqueName(
+    player.name,
+    others.map(([, other]) => other.name),
+  );
+  // Keeps the player's position if they are in the room already.
+  members.set(socket, { ...player, name });
 }
 
 function announce({ code, members }: Room): void {

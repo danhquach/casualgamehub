@@ -49,7 +49,8 @@ export function PlayerBadge({ player }: { player: Player }) {
       >
         {emoji[player.avatar]}
       </span>{' '}
-      <strong>{player.name}</strong>
+      {/* "auto" keeps a right-to-left name from reordering the text around it. */}
+      <strong dir="auto">{player.name}</strong>
     </span>
   );
 }
