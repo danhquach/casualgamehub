@@ -1,7 +1,7 @@
 import type { SeatId } from '@hub/game-sdk';
 import { expect, test } from 'vitest';
 import type { Board, View } from '../view';
-import { cellName, lastShotText, missedText, statusText, timeText } from './text';
+import { cellName, lastShotText, missedText, statusText } from './text';
 
 const ANN: SeatId = 'seat-1';
 const BEN: SeatId = 'seat-2';
@@ -28,16 +28,6 @@ const view = (change: Partial<View> = {}): View => ({
 
 test('cells are named by column and row', () => {
   expect([0, 9, 31, 99].map(cellName)).toEqual(['A1', 'J1', 'B4', 'J10']);
-});
-
-test('the time left', () => {
-  expect([65_000, 60_000, 900, 0, -5000].map(timeText)).toEqual([
-    '1:05',
-    '1:00',
-    '0:01',
-    '0:00',
-    '0:00',
-  ]);
 });
 
 test('who has to do something', () => {

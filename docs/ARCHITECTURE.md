@@ -37,6 +37,7 @@ games/
   word-spies/
   poker/
   match3-battle/
+  template/       to copy for a new game; not in the registry
   registry/       the ONLY place that lists games
 e2e/              Playwright, multiple browser contexts
 ```
@@ -79,7 +80,7 @@ type GameClient = React.ComponentType<{
 }>;
 ```
 
-The exact types and all rules are in `packages/game-sdk` and its README.
+The exact types and all rules are in `packages/game-sdk` and its README. [ADDING_A_GAME.md](ADDING_A_GAME.md) is the guide.
 
 Rules:
 - State is plain JSON. Logic is pure: no sockets, timers, `Date.now()` or `Math.random()`. The same inputs always replay to the same result.
@@ -89,6 +90,21 @@ Rules:
 - Games know seat ids only. The hub supplies names, so renaming mid-game works everywhere for free.
 - Animation data (e.g. match-3 cascades) is part of the view and filtered the same way.
 - Teams and roles are handled by the game's own first phase, not by the hub.
+
+What building Sea Battle showed (#19):
+
+| Pain point | Result |
+|---|---|
+| A free-form settings schema gave the hub nothing to build a form from | Settings are lists of choices in the manifest |
+| A third player in the room blocked a game for two | Players can choose to only watch |
+| Screens could not import styles | `game-sdk` declares them |
+| Every screen needs a countdown, and has to show refusals that can come after the turn is over | `TimeLeft` and `useAct` in `@hub/game-sdk/ui` |
+| A turn that times out leaves no trace, so players lost without a warning | Up to each game: Sea Battle has the number of missed turns in its view. The guide says so |
+| Tests could not tell a missing secret from no secret | The testkit asks for `secrets` in every state, or `null` for a game without any |
+| The contract test of Sea Battle played long matches and was too slow for CI | It aims better now, the time limit is higher, and the testkit README says how |
+| A game is listed in three files, because the browser must not load rules and the server must not load screens | Kept. A test checks that the lists match |
+| One deadline at a time | Kept. A game with several clocks gives the next one. To check again with Match-3 Battle |
+| The hub knows winners but no scores | Kept. A game shows its own scores in its view, also after the match |
 
 ## 5. Identity
 

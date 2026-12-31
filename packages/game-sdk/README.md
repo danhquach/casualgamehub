@@ -1,10 +1,11 @@
 # game-sdk
 
-The contract between the hub and a game. A game implements it and knows nothing else about the hub.
+The contract between the hub and a game. A game implements it and knows nothing else about the hub. [Adding a game](../../docs/ADDING_A_GAME.md) shows how, step by step.
 
 | Import | What |
 |---|---|
 | `@hub/game-sdk` | All types, and helpers for settings |
+| `@hub/game-sdk/ui` | Parts for screens: `TimeLeft`, a countdown, and `useAct`, to send actions |
 | `@hub/game-sdk/rng` | `strongRng()` for real matches and `seededRng(seed)` for tests. Node only |
 | `@hub/game-sdk/fixtures/counter` and `…/CounterClient` | A minimal game for tests, and an example to read: [`counter.ts`](src/fixtures/counter.ts), [`CounterClient.tsx`](src/fixtures/CounterClient.tsx) |
 

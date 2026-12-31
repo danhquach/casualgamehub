@@ -41,10 +41,4 @@ export function missedText({ phase, boards }: View, mySeat: SeatId | null): stri
   return `You let ${turns} pass. At ${MAX_MISSED_TURNS} in a row you lose.`;
 }
 
-/** For example "1:05". */
-export function timeText(milliseconds: number): string {
-  const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
 type NameOf = (seat: SeatId) => string;

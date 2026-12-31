@@ -29,6 +29,8 @@ It plays random matches with every number of players, every option of every sett
 - a match does not end by play
 - the default of a setting is not one of its options
 
+Let `act` play well most of the time, so that matches are short. The whole check should take less than a second on your computer, because CI is slower. For a game with long matches, lower `matches` from its 30.
+
 Each game must take care of the rest itself:
 
 - a secret that `secrets` does not list, or a second copy of it in the state that `secrets` forgets
