@@ -53,8 +53,8 @@ Inside a game, server code lives in `src/server/` (or `src/server.ts`) and clien
 
 ```ts
 interface GameModule<State, Action, View, Config> {
-  manifest: { id: string; name: string; minPlayers: number; maxPlayers: number };
-  configSchema: ZodType<Config>;
+  manifest: { id: string; name: string; minPlayers: number; maxPlayers: number;
+              settings: Record<string, Setting> };
   actionSchema: ZodType<Action>;
 
   setup(ctx: Ctx, seats: SeatId[], config: Config): State;
@@ -70,17 +70,22 @@ interface GameModule<State, Action, View, Config> {
 interface Ctx { now: number; rng: Rng }
 
 // ./client default export
-type GameClient = React.FC<{
+type GameClient = React.ComponentType<{
   view: View; mySeat: SeatId | null;
-  seats: SeatInfo[];                    // live name, colour, online status
-  send(a: Action): Promise<Ack>;
+  seats: SeatInfo[];                    // live name, colour, avatar, status
+  active: boolean;                      // false while disconnected or once the match is over
+  send(a: Action): Promise<{ ok: true } | { ok: false; reason: string }>;
+  now(): number;                        // the server's clock, for countdowns
 }>;
 ```
+
+The exact types and all rules are in `packages/game-sdk` and its README.
 
 Rules:
 - State is plain JSON. Logic is pure: no sockets, timers, `Date.now()` or `Math.random()`. The same inputs always replay to the same result.
 - `viewFor` is the **only** way data leaves the server. Secrets are removed there, never hidden in the UI.
 - `rng` is a cryptographically strong stream, seeded by the server per match. The seed is never sent or logged while a match is live.
+- Settings are choices from lists, declared in the manifest. The hub makes the form from them and checks the values.
 - Games know seat ids only. The hub supplies names, so renaming mid-game works everywhere for free.
 - Animation data (e.g. match-3 cascades) is part of the view and filtered the same way.
 - Teams and roles are handled by the game's own first phase, not by the hub.
