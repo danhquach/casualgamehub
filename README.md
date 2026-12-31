@@ -86,7 +86,8 @@ Do not use Render's own rollback button: it changes only the server, and players
 | `apps/server` | Game server |
 | `apps/web` | Web client |
 | `packages/protocol` | Message schemas, types and constants shared by server and client |
-| `packages/game-sdk` | Types every game uses |
+| `packages/game-sdk` | The contract between the hub and a game |
+| `packages/game-testkit` | Checks that a game keeps to the contract |
 | `games/registry` | The only place that lists games |
 | `e2e` | Browser tests with several players |
 | `tools/eslint` | The lint rule that keeps modules separate |

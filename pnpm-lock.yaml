@@ -109,6 +109,12 @@ importers:
         specifier: ^19.3.1
         version: 19.3.1(react@19.3.1)
 
+  packages/game-testkit:
+    dependencies:
+      '@hub/game-sdk':
+        specifier: workspace:*
+        version: link:../game-sdk
+
   packages/protocol:
     dependencies:
       zod:
