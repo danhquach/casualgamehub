@@ -1,19 +1,11 @@
-import { EventEmitter } from 'node:events';
-import { clientMessages, tokenSchema, type ClientReply } from '@hub/protocol';
+import { clientMessages, tokenSchema } from '@hub/protocol';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Identities } from './identities';
-import type { HubSocket } from './sockets';
-import { disconnected, open, startServer, type Client } from './test-server';
+import { disconnected, fakeSocket, hello, open, startServer } from './test-server';
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
-
-async function hello(client: Client, token: string | null): Promise<ClientReply<'hello'>> {
-  const ack = await client.timeout(2000).emitWithAck('hello', { token });
-  if (!ack.ok) throw new Error(ack.error.code);
-  return ack.data;
-}
 
 test('a first visit gets a player and a 128-bit token', async () => {
   const { url } = await startServer();
@@ -125,14 +117,6 @@ test('the token reaches no other player and no log', async () => {
 });
 
 describe('forgetting players', () => {
-  function fakeSocket() {
-    const socket = Object.assign(new EventEmitter(), {
-      conn: {},
-      disconnect: () => socket.emit('disconnect'),
-    });
-    return socket as unknown as HubSocket;
-  }
-
   test('past the limit, the one who has been offline longest goes first', () => {
     const identities = new Identities(2);
     const visit = (token: string | null = null) => {

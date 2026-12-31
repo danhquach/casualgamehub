@@ -1,0 +1,260 @@
+import {
+  MAX_ROOM_PLAYERS,
+  ROOM_CODE_ALPHABET,
+  roomCodeSchema,
+  roomSchema,
+  type Player,
+  type Room,
+} from '@hub/protocol';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { randomPlayer } from './random-player';
+import { Rooms } from './rooms';
+import type { SocketOptions } from './sockets';
+import { fakeSocket, hello, open, startServer, type Client } from './test-server';
+
+interface Visitor {
+  client: Client;
+  me: Player;
+  token: string;
+  /** Every version of a room this client was sent. */
+  seen: Room[];
+}
+
+async function visit(url: string, token: string | null = null): Promise<Visitor> {
+  const client = open(url);
+  const seen: Room[] = [];
+  client.on('room', (room) => seen.push(roomSchema.parse(room)));
+  return { client, seen, ...(await hello(client, token)) };
+}
+
+async function create({ client }: Visitor): Promise<string> {
+  const ack = await client.timeout(2000).emitWithAck('createRoom', {});
+  if (!ack.ok) throw new Error(ack.error.code);
+  return ack.data.code;
+}
+
+/** Gives "ok" or the error code. */
+async function join({ client }: Pick<Visitor, 'client'>, code: string): Promise<string> {
+  const ack = await client.timeout(2000).emitWithAck('joinRoom', { code });
+  return ack.ok ? 'ok' : ack.error.code;
+}
+
+const leave = ({ client }: Visitor) => client.timeout(2000).emitWithAck('leaveRoom', {});
+const ids = (room: Room | undefined) => room?.players.map((player) => player.playerId);
+
+async function visitors<N extends number>(count: N, options: Partial<SocketOptions> = {}) {
+  const { url } = await startServer(options);
+  const all: Visitor[] = [];
+  while (all.length < count) all.push(await visit(url));
+  return { url, all };
+}
+
+test('creating a room gives a code and puts the player in it', async () => {
+  const { all } = await visitors(1);
+  const alice = all[0]!;
+  const code = await create(alice);
+
+  expect(code).toMatch(/^[A-Z0-9]{6}$/);
+  expect(roomCodeSchema.parse(code)).toBe(code);
+  expect(alice.seen).toEqual([{ code, players: [alice.me] }]);
+});
+
+test('codes have no characters that look alike', () => {
+  expect(new Set(ROOM_CODE_ALPHABET).size).toBe(ROOM_CODE_ALPHABET.length);
+  for (const pair of ['0O', '1I', '1L', 'IL', '2Z', '5S', '6G', '8B', 'UV']) {
+    const used = [...pair].filter((character) => ROOM_CODE_ALPHABET.includes(character));
+    expect(used.length, pair).toBeLessThan(2);
+  }
+});
+
+test.each(['toUpperCase', 'toLowerCase'] as const)('joining works with the code %s', async (to) => {
+  const { all } = await visitors(2);
+  const [alice, bob] = all as [Visitor, Visitor];
+  expect(await join(bob, (await create(alice))[to]())).toBe('ok');
+  expect(ids(bob.seen.at(-1))).toEqual([alice.me.playerId, bob.me.playerId]);
+});
+
+test('everyone in the room sees joins, leaves and lost connections; others see nothing', async () => {
+  const { all } = await visitors(4);
+  const [alice, bob, carol, outsider] = all as [Visitor, Visitor, Visitor, Visitor];
+  const code = await create(alice);
+  await join(bob, code);
+  await join(carol, code);
+  const [a, b, c] = [alice, bob, carol].map(({ me }) => me.playerId);
+  await vi.waitFor(() => expect(ids(alice.seen.at(-1))).toEqual([a, b, c]));
+
+  await leave(bob);
+  await vi.waitFor(() => expect(ids(alice.seen.at(-1))).toEqual([a, c]));
+  carol.client.disconnect();
+  await vi.waitFor(() => expect(ids(alice.seen.at(-1))).toEqual([a]));
+
+  expect(ids(bob.seen.at(-1))).toEqual([a, b, c]);
+  expect(outsider.seen).toEqual([]);
+});
+
+test('a room never contains a token', async () => {
+  const { all } = await visitors(2);
+  const [alice, bob] = all as [Visitor, Visitor];
+  await join(bob, await create(alice));
+  const sent = JSON.stringify([alice.seen, bob.seen]);
+  expect(sent).not.toContain(alice.token);
+  expect(sent).not.toContain(bob.token);
+});
+
+test('joining another room leaves the first', async () => {
+  const { all } = await visitors(3);
+  const [alice, bob, carol] = all as [Visitor, Visitor, Visitor];
+  const [first, second] = [await create(alice), await create(bob)];
+  await join(carol, first);
+  await join(carol, second);
+
+  await vi.waitFor(() => expect(ids(alice.seen.at(-1))).toEqual([alice.me.playerId]));
+  expect(ids(carol.seen.at(-1))).toEqual([bob.me.playerId, carol.me.playerId]);
+});
+
+test('joining the same room again changes nothing', async () => {
+  const { all } = await visitors(1);
+  const alice = all[0]!;
+  expect(await join(alice, await create(alice))).toBe('ok');
+  expect(alice.seen).toHaveLength(1);
+});
+
+test('a player who takes over in a new tab is in the room once', async () => {
+  const { url, all } = await visitors(2);
+  const [alice, bob] = all as [Visitor, Visitor];
+  const code = await create(alice);
+  await join(bob, code);
+
+  const newTab = await visit(url, bob.token);
+  expect(await join(newTab, code)).toBe('ok');
+  await vi.waitFor(() =>
+    expect(ids(alice.seen.at(-1))).toEqual([alice.me.playerId, bob.me.playerId]),
+  );
+});
+
+test('an unknown room is refused', async () => {
+  const { all } = await visitors(1);
+  expect(await join(all[0]!, 'BCDFGH')).toBe('room_not_found');
+});
+
+test('a full room is refused until someone leaves', async () => {
+  const { all } = await visitors(MAX_ROOM_PLAYERS + 1);
+  const code = await create(all[0]!);
+  for (const visitor of all.slice(1, -1)) expect(await join(visitor, code)).toBe('ok');
+
+  const last = all.at(-1)!;
+  expect(await join(last, code)).toBe('room_full');
+  expect(last.seen).toEqual([]);
+  await leave(all[1]!);
+  expect(await join(last, code)).toBe('ok');
+});
+
+test.each([
+  ['empty', ''],
+  ['too short', 'BCDFG'],
+  ['too long', 'BCDFGHJ'],
+  ['a character that is not used', 'BCDFG0'],
+  ['a line break', 'BCDFGH\n'],
+  ['an invisible character', 'BCDFG\u{200b}'],
+  ['a look-alike from another alphabet', '\u{0412}CDFGH'],
+  ['a letter that becomes S in upper case', 'BCDFG\u{017f}'],
+  ['a property name', '__proto__'],
+  ['HTML', '<b>x</b>'],
+  ['not text', { toString: 'BCDFGH' }],
+])('a code that is %s is invalid', async (_, code) => {
+  const { all } = await visitors(1);
+  expect(await join(all[0]!, code as string)).toBe('invalid_message');
+});
+
+test('rooms are only for players who said hello', async () => {
+  const { url, all } = await visitors(1);
+  const code = await create(all[0]!);
+  const client = open(url);
+  expect(await join({ client }, code)).toBe('no_player');
+  expect(await client.emitWithAck('createRoom', {})).toMatchObject({ error: { code: 'no_player' } });
+});
+
+test('creating and joining rooms share a limit that is lower than for other messages', async () => {
+  const { url, all } = await visitors(1, { roomLimit: { burst: 3, perSecond: 0 } });
+  const alice = all[0]!;
+  const code = await create(alice);
+  // Wrong guesses count.
+  expect(await join(alice, 'BCDFGH')).toBe('room_not_found');
+  expect(await join(alice, 'BCDFGH')).toBe('room_not_found');
+  expect(await join(alice, code)).toBe('rate_limited');
+  await expect(create(alice)).rejects.toThrow('rate_limited');
+
+  expect(await leave(alice)).toEqual({ ok: true, data: {} });
+  expect(await join(await visit(url), code)).toBe('ok');
+});
+
+describe('empty rooms', () => {
+  const minutes = (count: number) => count * 60_000;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function setup() {
+    const rooms = new Rooms();
+    const socket = fakeSocket();
+    return { rooms, socket, code: rooms.create(socket, randomPlayer()) };
+  }
+
+  const exists = (rooms: Rooms, code: string) => {
+    try {
+      rooms.join(fakeSocket(), randomPlayer(), code);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  test.each([
+    [9.9, true],
+    [10, false],
+  ])('after %d minutes, the room exists: %s', (time, expected) => {
+    const { rooms, socket, code } = setup();
+    rooms.leave(socket);
+    vi.advanceTimersByTime(minutes(time));
+    expect(exists(rooms, code)).toBe(expected);
+  });
+
+  test('a lost connection counts as leaving', () => {
+    const { rooms, socket, code } = setup();
+    socket.disconnect();
+    vi.advanceTimersByTime(minutes(10));
+    expect(exists(rooms, code)).toBe(false);
+  });
+
+  test('a room with someone in it stays', () => {
+    const { rooms, code } = setup();
+    vi.advanceTimersByTime(minutes(60));
+    expect(exists(rooms, code)).toBe(true);
+  });
+
+  test('coming back starts the time again', () => {
+    const { rooms, socket, code } = setup();
+    const player = randomPlayer();
+    rooms.leave(socket);
+    vi.advanceTimersByTime(minutes(9));
+    rooms.join(socket, player, code);
+    vi.advanceTimersByTime(minutes(9));
+    rooms.leave(socket);
+    vi.advanceTimersByTime(minutes(9));
+    expect(exists(rooms, code)).toBe(true);
+  });
+
+  test('leaving and joining many times adds one listener', () => {
+    const { rooms, socket, code } = setup();
+    for (let i = 0; i < 20; i++) {
+      rooms.leave(socket);
+      rooms.join(socket, randomPlayer(), code);
+    }
+    expect(socket.listenerCount('disconnect')).toBe(1);
+  });
+});

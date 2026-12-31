@@ -1,0 +1,176 @@
+import { EventEmitter } from 'node:events';
+import type { Ack, ClientMessage, Player, Room } from '@hub/protocol';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { connectToHub, type HubState } from './hub';
+
+const me: Player = {
+  playerId: '00000000-0000-4000-8000-000000000001',
+  name: 'Brave Otter',
+  color: 'teal',
+  avatar: 'otter',
+};
+const room = (code: string): Room => ({ code, players: [me] });
+
+interface Request {
+  name: ClientMessage;
+  data: unknown;
+  answer: (ack: unknown) => void;
+}
+
+/** Stands in for the Socket.IO client. Tests play the server by hand. */
+class FakeSocket extends EventEmitter {
+  connected = false;
+  requests: Request[] = [];
+  io = { engine: { close: vi.fn(() => this.drop()) } };
+
+  timeout() {
+    return {
+      emitWithAck: (name: ClientMessage, data: unknown) =>
+        new Promise<unknown>((answer, reject) => {
+          this.requests.push({ name, data, answer });
+          this.once('disconnect', () => reject(new Error('disconnected')));
+        }),
+    };
+  }
+
+  connect() {
+    this.connected = true;
+    this.emit('connect');
+  }
+
+  drop() {
+    if (!this.connected) return;
+    this.connected = false;
+    this.emit('disconnect');
+  }
+
+  disconnect = () => this.drop();
+}
+
+let socket: FakeSocket;
+vi.mock('socket.io-client', () => ({ io: () => socket }));
+
+beforeEach(() => {
+  socket = new FakeSocket();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const stored = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+/** Answers the oldest request, which must have this name. */
+async function answer(name: ClientMessage, ack: Ack<never> | { ok: true; data: unknown }) {
+  const request = socket.requests.shift();
+  expect(request?.name).toBe(name);
+  request!.answer(ack);
+  await settle();
+}
+
+const ok = (data: unknown = {}) => ({ ok: true as const, data });
+const error = (code: 'room_not_found' | 'rate_limited') => ({
+  ok: false as const,
+  error: { code, message: '' },
+});
+const sayHello = () => answer('hello', ok({ token: 'A'.repeat(22), me }));
+
+async function start() {
+  const states: HubState[] = [];
+  const hub = connectToHub((state) => states.push(state));
+  socket.connect();
+  await sayHello();
+  return { hub, last: () => states.at(-1) };
+}
+
+test('joins the room again after a lost connection', async () => {
+  const { hub, last } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', ok());
+  socket.drop();
+  expect(last()).toEqual({ status: 'offline' });
+
+  socket.connect();
+  await sayHello();
+  expect(socket.requests).toMatchObject([{ name: 'joinRoom', data: { code: 'BCDFGH' } }]);
+});
+
+test('after losing the player to another tab, taking them back joins the room again', async () => {
+  const { hub, last } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', ok());
+  socket.emit('replaced', {});
+  expect(last()).toEqual({ status: 'replaced' });
+
+  hub.reconnect();
+  await sayHello();
+  expect(socket.requests).toMatchObject([{ name: 'joinRoom', data: { code: 'BCDFGH' } }]);
+});
+
+test('going to the room again tries again only after a problem', async () => {
+  const { hub, last } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', error('rate_limited'));
+  expect(last()).toMatchObject({ problem: 'rate_limited' });
+
+  hub.goTo('BCDFGH');
+  expect(last()).toMatchObject({ problem: null });
+  await answer('joinRoom', ok());
+  hub.goTo('BCDFGH');
+  expect(socket.requests).toEqual([]);
+});
+
+test('a created room is joined already', async () => {
+  const { hub, last } = await start();
+  const created = hub.createRoom();
+  expect(await hub.createRoom()).toBeNull(); // A double click.
+  socket.emit('room', room('BCDFGH'));
+  await answer('createRoom', ok({ code: 'BCDFGH' }));
+
+  expect(await created).toBe('BCDFGH');
+  hub.goTo('BCDFGH');
+  expect(socket.requests).toEqual([]);
+  expect(last()).toMatchObject({ room: room('BCDFGH'), problem: null });
+});
+
+test('a late answer to creating a room does not pull the player into it', async () => {
+  const { hub } = await start();
+  const created = hub.createRoom();
+  hub.goTo('GHJKMN');
+  hub.goTo(null);
+  await answer('createRoom', ok({ code: 'BCDFGH' }));
+
+  expect(await created).toBeNull();
+  expect(socket.requests.map(({ name }) => name)).toEqual(['joinRoom', 'leaveRoom']);
+});
+
+test('a late problem with a room the player left is not shown', async () => {
+  const { hub, last } = await start();
+  hub.goTo('BCDFGH');
+  hub.goTo(null);
+  await answer('joinRoom', error('room_not_found'));
+  expect(last()).toMatchObject({ problem: null });
+});
+
+test('starts over when leaving a room fails', async () => {
+  const { hub } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', ok());
+  hub.goTo(null);
+  await answer('leaveRoom', error('rate_limited'));
+  expect(socket.io.engine.close).toHaveBeenCalledOnce();
+});
+
+test('a room message that does not fit the schema is ignored', async () => {
+  const { last } = await start();
+  const before = last();
+  socket.emit('room', { code: 'BCDFGH', players: [{ ...me, token: 'x' }] });
+  expect(last()).toBe(before);
+});
