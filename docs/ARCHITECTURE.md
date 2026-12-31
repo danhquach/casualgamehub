@@ -1,0 +1,145 @@
+# Casual Game Hub: architecture plan
+
+Status: approved
+
+## 1. Goal
+
+A browser hub where friends open a link, get a random name they can change, and play games together. Every game is a separate module; adding one must not require changing hub code.
+
+**In v1:** guest identity, private rooms by link/code, spectators, reconnect, four games.
+**Not in v1:** accounts, public matchmaking, bots, voice/video, native apps, real-money play, horizontal scaling.
+
+## 2. Decisions
+
+| # | Decision | Why | Rejected |
+|---|---|---|---|
+| D1 | TypeScript monorepo (pnpm workspaces) | One language and shared types across client, server and games | Separate repos: versioning overhead with no benefit at this size |
+| D2 | Server-authoritative; clients send intents only | Three of the four games have secrets; no client can be trusted with them | Peer-to-peer |
+| D3 | Node + Socket.IO, with our own thin game contract | Transport reconnect and rooms come built in; the contract stays ours | boardgame.io (turn-based model fits match-3 poorly); Colyseus (its room/schema model would leak into every game) |
+| D4 | React + Vite client, each game UI lazy-loaded | Game bundles stay independent | Next.js: no need for SSR |
+| D5 | Room state in memory, single server process | Simplest thing that works for friend groups | Redis/Postgres now. **Cost: a deploy or crash ends live games** |
+| D6 | Send the full per-player view on every change | Views are a few KB; no diff bugs | Delta sync |
+| D7 | Modules are built in at compile time | Type-safe, simple to test | Runtime plugins: would need sandboxing |
+| D8 | Web client on GitHub Pages; game server on Render's free plan | Pages is free and already with the repo, but serves static files only and cannot run the server. Render runs a standard Node server. **Cost: it sleeps after 15 minutes without traffic, which clears open rooms, and takes about a minute to wake** | Pages alone with one player's browser acting as server: that player could read all secrets, and closing their tab ends the game |
+
+## 3. Layout
+
+```
+apps/
+  server/         HTTP + sockets, identity, rooms, match runner
+  web/            hub UI: home, room lobby, game frame
+packages/
+  protocol/       message schemas (zod) shared by client and server
+  game-sdk/       GameModule contract, types, RNG interface
+  game-testkit/   contract tests every game must pass
+games/
+  sea-battle/     each exports ./manifest, ./server, ./client
+  word-spies/
+  poker/
+  match3-battle/
+  registry/       the ONLY place that lists games
+e2e/              Playwright, multiple browser contexts
+```
+
+Dependency rules, enforced by lint in CI:
+- `games/*` may import only `game-sdk` (and `game-testkit` in tests); never another game or an app.
+- `apps/*` reach games only through `games/registry`.
+- `./client` must not import `./server`.
+
+## 4. Game module contract
+
+```ts
+interface GameModule<State, Action, View, Config> {
+  manifest: { id: string; name: string; minPlayers: number; maxPlayers: number };
+  configSchema: ZodType<Config>;
+  actionSchema: ZodType<Action>;
+
+  setup(ctx: Ctx, seats: SeatId[], config: Config): State;
+  applyAction(ctx: Ctx, s: State, seat: SeatId, a: Action): Result<State>;
+  onSeatStatus(ctx: Ctx, s: State, seat: SeatId, st: 'online' | 'offline' | 'left'): State;
+
+  deadline(s: State): { id: string; at: number } | null;
+  onDeadline(ctx: Ctx, s: State, id: string): State;
+
+  viewFor(s: State, viewer: SeatId | 'spectator'): View;
+  outcome(s: State): Outcome | null;
+}
+interface Ctx { now: number; rng: Rng }
+
+// ./client default export
+type GameClient = React.FC<{
+  view: View; mySeat: SeatId | null;
+  seats: SeatInfo[];                    // live name, colour, online status
+  send(a: Action): Promise<Ack>;
+}>;
+```
+
+Rules:
+- State is plain JSON. Logic is pure: no sockets, timers, `Date.now()` or `Math.random()`. The same inputs always replay to the same result.
+- `viewFor` is the **only** way data leaves the server. Secrets are removed there, never hidden in the UI.
+- `rng` is a cryptographically strong stream, seeded by the server per match. The seed is never sent or logged while a match is live.
+- Games know seat ids only. The hub supplies names, so renaming mid-game works everywhere for free.
+- Animation data (e.g. match-3 cascades) is part of the view and filtered the same way.
+- Teams and roles are handled by the game's own first phase, not by the hub.
+
+## 5. Identity
+
+- On first visit the server issues a public `playerId`, a secret 128-bit session token (kept in localStorage) and a random name such as "Brave Otter".
+- Rename any time, including mid-game; everyone sees it at once.
+- Names: 2-20 characters after trimming, control/invisible characters stripped, always rendered as text. A duplicate in a room gets a suffix ("Sam 2").
+- Each player also gets a colour and avatar so they can be told apart at a glance.
+- Only `playerId` is ever shown to others. The same token in two tabs is one player; the newest tab takes over.
+
+## 6. Rooms and matches
+
+```
+LOBBY --host starts--> PLAYING --outcome--> RESULTS --rematch / change game--> LOBBY
+```
+
+- Room code: 6 characters, no look-alikes; share link `#/r/<CODE>` (hash route, because Pages has no server-side routing). Join attempts are rate-limited.
+- The host picks the game and settings, starts, and can kick. If the host is gone for 60 s, the longest-present online player becomes host.
+- Joining during a match means spectating until the next one.
+- Players stay in the room between games.
+- On disconnect a seat is held; the game's own deadlines decide what happens (e.g. poker checks or folds). Reconnecting restores the current view.
+- Empty rooms are deleted after 10 minutes.
+
+## 7. Message flow
+
+```
+client -> action {matchId, actionId, payload}
+server: check token and seat -> validate schema -> dedupe actionId
+        -> applyAction -> version++ -> viewFor() per viewer
+client <- ack {ok | error}
+client <- view {matchId, version, view}      (older versions ignored)
+```
+
+Actions for one room are processed one at a time. An exception in a game ends that match with an error screen; the room and the server survive.
+
+## 8. Games
+
+| Game | Players | Secret data | What it proves |
+|---|---|---|---|
+| Sea Battle (battleship-style) | 2 | Opponent's fleet | The contract, with the simplest rules |
+| Word Spies (codenames-style) | 4-10 | Key card (spymasters only) | Teams and roles |
+| Poker (no-limit hold'em, play chips) | 2-8 | Hole cards, deck | Timers, disconnects, complex rules |
+| Match-3 Battle | 2 | Upcoming gems | Real-time play and animation (detailed rules to come from the owner) |
+
+Naming: "Battleship" and "Codenames" are commercial product names and this repo is public, so the plan uses original names, art and word lists.
+
+## 9. Testing
+
+- **Unit:** rules for each game, replayed with a fixed seed.
+- **Contract (testkit), every game:** state survives a JSON round trip; replay is deterministic; illegal actions change nothing; and **no-leak**: changing only another player's secret must not change my view.
+- **Integration:** real sockets for join, rename, reconnect, kick, host change.
+- **E2E:** Playwright with 2-4 browser contexts playing a full match of each game.
+- CI blocks merge on lint, types, unit, contract and E2E.
+
+## 10. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Secrets leak to a client | `viewFor` as single exit, plus the no-leak contract test |
+| Contract does not fit later games | Built alongside Sea Battle; reviewed before the second game starts |
+| Deploy kills live games | Accepted in v1; players get a warning banner. State is JSON, so persistence can be added later |
+| Match-3 feels laggy | Animate the swap immediately, reconcile with the server; measured in its own ticket |
+| Render sleeps when idle | WebSocket messages count as traffic, so active games stay up; the client shows a "waking up the server" screen |
