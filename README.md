@@ -37,6 +37,7 @@ Run from the repo root.
 | `packages/protocol` | Types and constants shared by server and client |
 | `packages/game-sdk` | Types every game uses |
 | `games/registry` | The only place that lists games |
+| `tools/eslint` | The lint rule that keeps modules separate |
 
 `packages/*` and `games/*` are used directly as TypeScript source, so they have no build step.
 
