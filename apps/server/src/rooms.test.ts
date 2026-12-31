@@ -56,7 +56,7 @@ test('creating a room gives a code and puts the player in it', async () => {
 
   expect(code).toMatch(/^[A-Z0-9]{6}$/);
   expect(roomCodeSchema.parse(code)).toBe(code);
-  expect(alice.seen).toEqual([{ code, players: [{ ...alice.me, online: true }] }]);
+  expect(alice.seen).toEqual([{ code, hostId: alice.me.playerId, players: [{ ...alice.me, online: true }] }]);
 });
 
 test('codes have no characters that look alike', () => {
@@ -277,6 +277,113 @@ describe('renaming', () => {
 
 const online = (room: Room | undefined) => room?.players.map((player) => player.online);
 
+describe('the host', () => {
+  const kick = ({ client }: Visitor, playerId: string) =>
+    client.timeout(2000).emitWithAck('kickPlayer', { playerId });
+  const refused = (code: string) => ({ ok: false, error: { code } });
+
+  test('is the player who made the room, and the next in line when they leave', async () => {
+    const { all } = await visitors(3);
+    const [alice, bob, carol] = all as [Visitor, Visitor, Visitor];
+    const code = await create(alice);
+    await join(bob, code);
+    await join(carol, code);
+    expect(carol.seen.at(-1)?.hostId).toBe(alice.me.playerId);
+
+    await leave(alice);
+    await vi.waitFor(() => expect(carol.seen.at(-1)?.hostId).toBe(bob.me.playerId));
+    // Coming back does not make them host again.
+    await join(alice, code);
+    expect(alice.seen.at(-1)?.hostId).toBe(bob.me.playerId);
+  });
+
+  test('can kick, and the kicked player cannot come back to that room', async () => {
+    const { url, all } = await visitors(2);
+    const [alice, bob] = all as [Visitor, Visitor];
+    const code = await create(alice);
+    await join(bob, code);
+    const told = new Promise((resolve) => bob.client.once('kicked', resolve));
+    const before = bob.seen.length;
+
+    expect(await kick(alice, bob.me.playerId)).toEqual({ ok: true, data: {} });
+    expect(await told).toEqual({ code });
+    expect(ids(alice.seen.at(-1))).toEqual([alice.me.playerId]);
+    expect(await join(bob, code)).toBe('kicked');
+    expect(await join(await visit(url, bob.token), code)).toBe('kicked');
+    expect(bob.seen).toHaveLength(before);
+
+    const other = await visit(url, bob.token);
+    expect(await create(other)).not.toBe(code);
+  });
+
+  test('can kick a player who has just left, wherever they are now', async () => {
+    const { all } = await visitors(2);
+    const [alice, bob] = all as [Visitor, Visitor];
+    const code = await create(alice);
+    await join(bob, code);
+    const other = await create(bob);
+
+    expect(await kick(alice, bob.me.playerId)).toMatchObject({ ok: true });
+    expect(bob.seen.at(-1)?.code).toBe(other);
+    expect(await join(bob, other)).toBe('ok');
+    expect(await join(bob, code)).toBe('kicked');
+  });
+
+  test('can kick an offline player, which frees their place', async () => {
+    const { url, all } = await visitors(MAX_ROOM_PLAYERS + 1);
+    const [alice, bob] = all as [Visitor, Visitor];
+    const last = all.at(-1)!;
+    const code = await create(alice);
+    for (const visitor of all.slice(1, -1)) await join(visitor, code);
+    bob.client.disconnect();
+    await vi.waitFor(() => expect(online(alice.seen.at(-1))).toContain(false));
+    expect(await join(last, code)).toBe('room_full');
+
+    await kick(alice, bob.me.playerId);
+    expect(await join(last, code)).toBe('ok');
+    expect(await join(await visit(url, bob.token), code)).toBe('kicked');
+  });
+
+  test('nobody else can kick', async () => {
+    const { url, all } = await visitors(4);
+    const [alice, bob, carol, outsider] = all as [Visitor, Visitor, Visitor, Visitor];
+    const code = await create(alice);
+    await join(bob, code);
+    await join(carol, code);
+    await create(outsider);
+
+    expect(await kick(bob, carol.me.playerId)).toMatchObject(refused('not_host'));
+    expect(await kick(bob, alice.me.playerId)).toMatchObject(refused('not_host'));
+    // Host of another room: allowed to ask, but that player is not in their room.
+    await kick(outsider, carol.me.playerId);
+    expect(await join(carol, outsider.seen[0]!.code)).toBe('ok');
+    expect(await join(carol, code)).toBe('ok');
+    expect(
+      await open(url).emitWithAck('kickPlayer', { playerId: carol.me.playerId }),
+    ).toMatchObject(refused('no_player'));
+    await leave(alice);
+    expect(await kick(alice, carol.me.playerId)).toMatchObject(refused('not_host'));
+    await vi.waitFor(() =>
+      expect(ids(carol.seen.at(-1))).toEqual([bob.me.playerId, carol.me.playerId]),
+    );
+  });
+
+  test('cannot kick themselves', async () => {
+    const { all } = await visitors(1);
+    const alice = all[0]!;
+    const code = await create(alice);
+    await kick(alice, alice.me.playerId);
+    expect(alice.seen).toHaveLength(1);
+    expect(await join(alice, code)).toBe('ok');
+  });
+
+  test.each([['__proto__'], [''], [null], [7]])('kicking %j is refused', async (playerId) => {
+    const { all } = await visitors(1);
+    await create(all[0]!);
+    expect(await kick(all[0]!, playerId as string)).toMatchObject(refused('invalid_message'));
+  });
+});
+
 describe('losing the connection', () => {
   test('keeps the place, shows the player as offline, and coming back restores it', async () => {
     const { url, all } = await visitors(3);
@@ -355,6 +462,10 @@ describe('after a while', () => {
 
   /** The player ids in the room, seen by someone who joins and leaves again. Null if it is gone. */
   function inside(rooms: Rooms, code: string): string[] | null {
+    return ids(look(rooms, code))?.slice(0, -1) ?? null;
+  }
+
+  function look(rooms: Rooms, code: string): Room | undefined {
     const socket = fakeSocket();
     const me = randomPlayer();
     let seen: Room | undefined;
@@ -364,10 +475,10 @@ describe('after a while', () => {
     try {
       rooms.join(socket, me, code);
     } catch {
-      return null;
+      return undefined;
     }
     rooms.leave(me);
-    return ids(seen)!.filter((id) => id !== me.playerId);
+    return seen;
   }
 
   test.each([
@@ -408,6 +519,57 @@ describe('after a while', () => {
       vi.advanceTimersByTime(minutes(9));
     }
     expect(inside(rooms, code)).toEqual([player.playerId]);
+  });
+
+  test.each([
+    [59, 0],
+    [60, 1],
+  ])('a host offline for %d seconds: the host is player %d', (seconds, expected) => {
+    const { rooms, code, visitors } = setup(3);
+    visitors[0]!.socket.disconnect();
+    vi.advanceTimersByTime(seconds * 1000);
+    expect(look(rooms, code)?.hostId).toBe(visitors[expected]!.player.playerId);
+  });
+
+  test('everyone is told about the new host at once', () => {
+    const { visitors } = setup(2);
+    const [alice, bob] = visitors;
+    const hosts: string[] = [];
+    bob!.socket.on('room' as never, ({ hostId }: Room) => void hosts.push(hostId));
+    alice!.socket.disconnect();
+    vi.advanceTimersByTime(60_000);
+    expect(hosts).toEqual([alice!.player.playerId, bob!.player.playerId]);
+  });
+
+  test('a host who is back within a minute stays host', () => {
+    const { rooms, code, visitors } = setup(2);
+    const [alice] = visitors;
+    alice!.socket.disconnect();
+    vi.advanceTimersByTime(59_000);
+    rooms.join(fakeSocket(), alice!.player, code);
+    vi.advanceTimersByTime(minutes(5));
+    expect(look(rooms, code)?.hostId).toBe(alice!.player.playerId);
+  });
+
+  test('offline players are passed over, and do not become host by being away', () => {
+    const { rooms, code, visitors } = setup(3);
+    const [alice, bob, carol] = visitors;
+    bob!.socket.disconnect();
+    vi.advanceTimersByTime(minutes(2));
+    expect(look(rooms, code)?.hostId).toBe(alice!.player.playerId);
+    rooms.leave(alice!.player);
+    expect(look(rooms, code)?.hostId).toBe(carol!.player.playerId);
+  });
+
+  test('with everyone away, the first to come back becomes host', () => {
+    const { rooms, code, visitors } = setup(2);
+    const [alice, bob] = visitors;
+    alice!.socket.disconnect();
+    bob!.socket.disconnect();
+    vi.advanceTimersByTime(minutes(2));
+    rooms.join(fakeSocket(), bob!.player, code);
+    rooms.join(fakeSocket(), alice!.player, code);
+    expect(look(rooms, code)?.hostId).toBe(bob!.player.playerId);
   });
 
   test('a player whose room was deleted can start another', () => {

@@ -9,7 +9,7 @@ const me: Player = {
   color: 'teal',
   avatar: 'otter',
 };
-const room = (code: string): Room => ({ code, players: [{ ...me, online: true }] });
+const room = (code: string): Room => ({ code, hostId: me.playerId, players: [{ ...me, online: true }] });
 
 interface Request {
   name: ClientMessage;
@@ -76,7 +76,7 @@ async function answer(name: ClientMessage, ack: Ack<never> | { ok: true; data: u
 }
 
 const ok = (data: unknown = {}) => ({ ok: true as const, data });
-const error = (code: 'room_not_found' | 'rate_limited') => ({
+const error = (code: 'room_not_found' | 'rate_limited' | 'not_host') => ({
   ok: false as const,
   error: { code, message: '' },
 });
@@ -259,9 +259,32 @@ test('a new name is shown once the server has accepted it', async () => {
   expect(last()).toMatchObject({ me: { ...me, name: 'Sam' } });
 });
 
+test('removing a player says whether it worked', async () => {
+  const { hub } = await start();
+  const removed = hub.kick('some-id');
+  expect(socket.requests).toMatchObject([{ data: { playerId: 'some-id' } }]);
+  await answer('kickPlayer', ok());
+  expect(await removed).toBe(true);
+
+  const refused = hub.kick('some-id');
+  await answer('kickPlayer', error('not_host'));
+  expect(await refused).toBe(false);
+});
+
+test('a kicked player sees why, unless they already went elsewhere', async () => {
+  const { hub, last } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', ok());
+  socket.emit('room', room('BCDFGH'));
+  socket.emit('kicked', { code: 'GHJKMN' });
+  expect(last()).toMatchObject({ room: room('BCDFGH'), problem: null });
+  socket.emit('kicked', { code: 'BCDFGH' });
+  expect(last()).toMatchObject({ room: null, problem: 'kicked' });
+});
+
 test('a room message that does not fit the schema is ignored', async () => {
   const { last } = await start();
   const before = last();
-  socket.emit('room', { code: 'BCDFGH', players: [{ ...me, token: 'x' }] });
+  socket.emit('room', { ...room('BCDFGH'), players: [{ ...me, online: true, token: 'x' }] });
   expect(last()).toBe(before);
 });

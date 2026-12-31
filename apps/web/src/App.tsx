@@ -65,10 +65,12 @@ export function App() {
             <Home problem={state.problem} onCreate={() => void createRoom()} />
           ) : (
             <RoomPage
+              key={code}
               me={state.me}
               room={room}
               problem={state.problem}
               onRetry={() => hub.current?.goTo(code)}
+              onKick={async (playerId) => (await hub.current?.kick(playerId)) ?? false}
             />
           )}
         </fieldset>

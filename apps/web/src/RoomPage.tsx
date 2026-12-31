@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { ErrorCode, Player, Room } from '@hub/protocol';
 import { PlayerBadge } from './PlayerBadge';
 import { Problem } from './Problem';
@@ -9,16 +10,26 @@ interface Props {
   room: Room | null;
   problem: ErrorCode | null;
   onRetry: () => void;
+  onKick: (playerId: string) => Promise<boolean>;
 }
 
-export function RoomPage({ me, room, problem, onRetry }: Props) {
+export function RoomPage({ me, room, problem, onRetry, onKick }: Props) {
+  const [kickFailed, setKickFailed] = useState(false);
+
+  async function kick({ playerId, name }: Player) {
+    if (!confirm(`Remove ${name} from the room? They will not be able to come back.`)) return;
+    setKickFailed(!(await onKick(playerId)));
+  }
+
   if (problem) {
     return (
       <>
         <Problem code={problem} />
-        <button type="button" onClick={onRetry}>
-          Try again
-        </button>{' '}
+        {problem !== 'kicked' && (
+          <button type="button" onClick={onRetry}>
+            Try again
+          </button>
+        )}{' '}
         <button type="button" onClick={openHome}>
           Back to home
         </button>
@@ -34,10 +45,24 @@ export function RoomPage({ me, room, problem, onRetry }: Props) {
           <li key={player.playerId}>
             <PlayerBadge player={player} />
             {player.playerId === me.playerId && ' (you)'}
+            {player.playerId === room.hostId && ' – host'}
             {!player.online && ' – offline'}
+            {me.playerId === room.hostId && player.playerId !== me.playerId && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  aria-label={`Remove ${player.name}`}
+                  onClick={() => void kick(player)}
+                >
+                  Remove
+                </button>
+              </>
+            )}
           </li>
         ))}
       </ul>
+      {kickFailed && me.playerId === room.hostId && <p role="alert">The player was not removed. Try again.</p>}
       <button type="button" onClick={openHome}>
         Leave room
       </button>
