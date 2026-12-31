@@ -2,6 +2,8 @@
 
 A browser hub for playing games with friends. Each game is a separate module.
 
+**Play:** https://danhquach.github.io/casualgamehub/
+
 - [Architecture](docs/ARCHITECTURE.md)
 - [Tickets](docs/TICKETS.md)
 
@@ -71,7 +73,7 @@ A server deploy ends all open rooms. The free plan also stops the server after 1
 
 ### Roll back
 
-1. Open the CI run of the last good commit on `main` (Actions → CI) and choose **Re-run all jobs**. This deploys that commit's server and client together. GitHub allows it for 30 days after the run.
+1. Open the CI run of the last good commit on `main` (Actions → CI) and choose **Re-run all jobs**. This deploys that commit's server and client together. GitHub allows it for 30 days after the run. Runs from before the deployment was added (#46) have no deploy jobs and cannot be used.
 2. Check that the job **Check the live site** passes.
 3. Revert the bad commit with a pull request. Otherwise the next merge brings it back.
 
