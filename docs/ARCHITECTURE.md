@@ -149,6 +149,8 @@ Every message is a zod schema in `packages/protocol`. A rejected one gets a type
 
 Limits per IP address hold across connections: 40 open at once, one new connection every 5 seconds after the first 100, and one room created or joined per second after the first 60. All players together can have 500 connections. For IPv6, an address is the /64 network, and the /48 around it gets three times these limits. A room keeps at most 8 places for offline players from one network (IPv4 address or IPv6 /48); past that, the one offline longest is given up.
 
+The page has a content security policy: it loads only its own files and connects only to the game server. Inline styles written in HTML are blocked, too; styles that React sets still work.
+
 The server first sends its version, the commit it was built from. A page built from another commit stops there and asks the player to refresh.
 
 Actions for one room are processed one at a time. An exception in a game ends that match with an error screen; the room and the server survive.
@@ -180,6 +182,7 @@ Naming: this repo is public, so every game uses an original name, art and word l
 - **Unit:** rules for each game, replayed with a fixed seed.
 - **Contract (testkit), every game:** state survives a JSON round trip; replay is deterministic; illegal actions change nothing; and **no-leak**: changing only another player's secret must not change my view.
 - **Integration:** real sockets for join, rename, reconnect, kick, host change.
+- **Security:** attacks on every game over real sockets, and a check of every packet that players and spectators get (`apps/server/src/security.test.ts`). Known vulnerabilities in dependencies are checked for every change and once a week (`audit.yml`).
 - **E2E:** Playwright with 2-4 browser contexts playing a full match of each game.
 - CI blocks merge on lint, types, unit, contract and E2E.
 

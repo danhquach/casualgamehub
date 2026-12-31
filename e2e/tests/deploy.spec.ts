@@ -33,3 +33,23 @@ test('a page older than the server asks for a refresh', async ({ openPlayers }) 
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(page.getByRole('status')).toHaveText('Server: online');
 });
+
+test('the page runs only its own scripts and connects only to its server', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByRole('status')).toHaveText('Server: online');
+  const blocked = page.evaluate(() => {
+    const found: string[] = [];
+    const both = new Promise<string[]>((resolve) => {
+      addEventListener('securitypolicyviolation', ({ effectiveDirective }) => {
+        if (found.push(effectiveDirective) === 2) resolve(found.sort());
+      });
+    });
+    const script = document.createElement('script');
+    script.textContent = 'document.title = "attacked"';
+    document.head.append(script);
+    fetch('https://attacker.example/').catch(() => {});
+    return both;
+  });
+  expect(await blocked).toEqual(['connect-src', 'script-src-elem']);
+  await expect(page).toHaveTitle('Casual Game Hub');
+});

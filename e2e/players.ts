@@ -18,7 +18,8 @@ interface Fixtures {
    * Opens N players, each in their own browser context, so they share no
    * storage or cookies. Can be called again for players who join later.
    * `options` are for the browser, such as the size of a phone.
-   * The test fails if any player's page throws an uncaught error.
+   * The test fails if any player's page throws an uncaught error, or tries to load something that
+   * its content security policy does not allow.
    */
   openPlayers: <N extends number>(
     count: N,
@@ -37,6 +38,10 @@ export const test = base.extend<Fixtures>({
       const player = `Player ${contexts.length}`;
       const page = await context.newPage();
       page.on('pageerror', (error) => errors.push(`${player}: ${error.message}`));
+      page.on('console', (message) => {
+        const text = message.text();
+        if (text.includes('Content Security Policy')) errors.push(`${player}: ${text}`);
+      });
       return page;
     }
 

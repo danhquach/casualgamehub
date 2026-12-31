@@ -66,6 +66,7 @@ The hub shows the title, who won, rematch and change game, and an error when the
 ## 5. Test it
 
 - The checks of the testkit, and unit tests of the rules.
+- In `apps/server/src`: a player for it in `test-bots.ts`, and what each viewer may not see in `security.test.ts`. That test then attacks the game over real connections and reads every packet.
 - A browser test in `e2e/tests` with a full match and a reload in the middle. `sea-battle.spec.ts` is an example.
 - `pnpm lint && pnpm typecheck && pnpm test && pnpm e2e`
 
