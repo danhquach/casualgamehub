@@ -46,7 +46,8 @@ test('shows the rooms of one game with the host and the number of players', () =
   create(seaBattle);
   rooms.watchRooms(visitor, 'poker');
   const { code, player, socket } = room;
-  expect(lists).toEqual([[{ code, host: player.name, players: 1, playing: false }]]);
+  const seen = { code, host: player.name, players: 1, playing: false, locked: false };
+  expect(lists).toEqual([[seen]]);
 
   const guest = [fakeSocket(), randomPlayer()] as const;
   rooms.join(...guest, code);
@@ -130,7 +131,9 @@ test('many changes are sent together, and none if the list stays the same', () =
 });
 
 test('nothing is sent after looking away or disconnecting', () => {
-  const list = new RoomList(() => [{ code: String(Date.now()), host: 'x', players: 1, playing: false }]);
+  const list = new RoomList(() => [
+    { code: String(Date.now()), host: 'x', players: 1, playing: false, locked: false },
+  ]);
   const [one, other] = [fakeSocket(), fakeSocket()];
   const [seen, others] = [listsOf(one), listsOf(other)];
   for (let i = 0; i < 20; i++) list.watch(one, 'poker');

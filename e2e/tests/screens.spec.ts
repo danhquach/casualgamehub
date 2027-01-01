@@ -121,6 +121,8 @@ test('everything works with only a keyboard', async ({ openPlayers }) => {
   alice.once('dialog', (dialog) => void dialog.accept());
   await tabTo(alice, 'Copy link');
   await pressTab(alice);
+  await expect(alice.getByRole('button', { name: 'Set a password' })).toBeFocused();
+  await pressTab(alice);
   await expect(alice.getByRole('button', { name: /^Remove/ })).toBeFocused();
   await alice.keyboard.press('Enter');
   await expect(players(alice)).toHaveCount(1);

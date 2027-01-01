@@ -1,13 +1,19 @@
+import { defaultConfig } from '@hub/game-sdk';
 import {
+  MAX_PASSWORD_LENGTH,
   MAX_ROOM_PLAYERS,
   ROOM_CODE_ALPHABET,
   roomCodeSchema,
+  roomPasswordSchema,
   roomSchema,
+  type OpenRoom,
   type Player,
   type Room,
 } from '@hub/protocol';
+import { games } from '@hub/registry/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Log } from './log';
+import { hashPassword } from './password';
 import { randomPlayer } from './random-player';
 import { Rooms } from './rooms';
 import type { SocketOptions } from './sockets';
@@ -58,7 +64,8 @@ test('creating a room gives a code and puts the player in it', async () => {
   expect(code).toMatch(/^[A-Z0-9]{6}$/);
   expect(roomCodeSchema.parse(code)).toBe(code);
   const players = [{ ...alice.me, online: true, watching: false }];
-  const room = { code, hostId: alice.me.playerId, players, game: null, match: null };
+  const rest = { locked: false, game: null, match: null };
+  const room = { code, hostId: alice.me.playerId, players, ...rest };
   expect(alice.seen).toEqual([room]);
 });
 
@@ -189,6 +196,151 @@ test('creating and joining rooms share a limit that is lower than for other mess
 
   expect(await leave(alice)).toEqual({ ok: true, data: {} });
   expect(await join(await visit(url), code)).toBe('ok');
+});
+
+describe('passwords', () => {
+  const PASSWORD = 'Très secret <b>1</b>';
+  const enter = async ({ client }: Visitor, code: string, password?: unknown) => {
+    const data = { code, password } as { code: string; password?: string };
+    const ack = await client.timeout(2000).emitWithAck('joinRoom', data);
+    return ack.ok ? 'ok' : ack.error.code;
+  };
+  const set = async ({ client }: Visitor, password: unknown) => {
+    const data = { password } as { password: string | null };
+    const ack = await client.timeout(2000).emitWithAck('setPassword', data);
+    return ack.ok ? 'ok' : ack.error.code;
+  };
+  async function locked(count: number, options: Partial<SocketOptions> = {}) {
+    const { url, all } = await visitors(count, options);
+    const ack = await all[0]!.client.emitWithAck('createRoom', { password: PASSWORD });
+    if (!ack.ok) throw new Error(ack.error.code);
+    return { url, all, code: ack.data.code };
+  }
+
+  test('who is new has to know it', async () => {
+    const { all, code } = await locked(2);
+    const [alice, bob] = all as [Visitor, Visitor];
+    expect(alice.seen.at(-1)).toMatchObject({ locked: true });
+    expect(await enter(bob, code)).toBe('password_needed');
+    for (const wrong of ['x', PASSWORD.toLowerCase(), PASSWORD.slice(1), '__proto__']) {
+      expect(await enter(bob, code, wrong)).toBe('wrong_password');
+    }
+    expect(bob.seen).toEqual([]);
+    expect(alice.seen).toHaveLength(1);
+    // Spaces around it, invisible characters and another way to write an accent do not matter.
+    const same = `\u{200b} ${PASSWORD.normalize('NFD')}\u{202e} `;
+    expect(await enter(bob, code, same)).toBe('ok');
+  });
+
+  test('a typed one of any length works, also when it gets longer', async () => {
+    const { all, code } = await locked(2);
+    const typed = '\u{fb2c}'.repeat(MAX_PASSWORD_LENGTH);
+    expect(await set(all[0]!, roomPasswordSchema.parse(typed))).toBe('ok');
+    expect(await enter(all[1]!, code, typed)).toBe('ok');
+  });
+
+  test('a wrong password leaves the player in the room they are in', async () => {
+    const { all, code } = await locked(2);
+    const own = await create(all[1]!);
+    expect(await enter(all[1]!, code, 'wrong')).toBe('wrong_password');
+    // Still the host there.
+    expect(await set(all[1]!, 'mine')).toBe('ok');
+    expect(all[1]!.seen.at(-1)!.code).toBe(own);
+  });
+
+  test('players with a place come back without it, but not after leaving', async () => {
+    const { url, all, code } = await locked(2);
+    const [alice, bob] = all as [Visitor, Visitor];
+    await enter(bob, code, PASSWORD);
+    bob.client.disconnect();
+    await vi.waitFor(() => expect(alice.seen.at(-1)!.players[1]).toMatchObject({ online: false }));
+    const back = await visit(url, bob.token);
+    expect(await enter(back, code)).toBe('ok');
+    await leave(back);
+    expect(await enter(back, code)).toBe('password_needed');
+  });
+
+  test('the host sets, changes and removes it, and nobody is sent away', async () => {
+    const { all } = await visitors(4);
+    const [alice, bob, carol, dan] = all as [Visitor, Visitor, Visitor, Visitor];
+    const code = await create(alice);
+    await enter(bob, code);
+    expect(await set(bob, 'mine')).toBe('not_host');
+    expect(await set(dan, 'mine')).toBe('not_host');
+    expect(await set(alice, 'first')).toBe('ok');
+    await vi.waitFor(() => expect(bob.seen.at(-1)).toMatchObject({ locked: true }));
+    expect(bob.seen.at(-1)!.players).toHaveLength(2);
+    expect(await set(alice, 'second')).toBe('ok');
+    expect(await enter(carol, code, 'first')).toBe('wrong_password');
+    expect(await enter(carol, code, 'second')).toBe('ok');
+    expect(await set(alice, null)).toBe('ok');
+    expect(await enter(dan, code)).toBe('ok');
+    expect(dan.seen.at(-1)).toMatchObject({ locked: false });
+  });
+
+  test('a removed player does not come back with it', async () => {
+    const { all, code } = await locked(2);
+    const [alice, bob] = all as [Visitor, Visitor];
+    await enter(bob, code, PASSWORD);
+    await alice.client.emitWithAck('kickPlayer', { playerId: bob.me.playerId });
+    expect(await enter(bob, code, PASSWORD)).toBe('kicked');
+  });
+
+  test.each([
+    ['empty', ''],
+    ['only spaces', '   '],
+    ['invisible', ' \u{200b}\u{202e}'],
+    ['too long', 'x'.repeat(151)],
+    ['a number', 1],
+    ['an object', { $ne: null }],
+    ['a list', ['x']],
+  ])('one that is %s is invalid', async (_, password) => {
+    const { all, code } = await locked(2);
+    expect(await enter(all[1]!, code, password)).toBe('invalid_message');
+    expect(await set(all[0]!, password)).toBe('invalid_message');
+  });
+
+  test('is never sent or logged, and only a salted hash is kept', async () => {
+    const lines: string[] = [];
+    const { all, code } = await locked(2, { log: new Log((line) => lines.push(line)) });
+    const [alice, bob] = all as [Visitor, Visitor];
+    const received: unknown[] = [];
+    for (const { client } of all) client.onAny((...message: unknown[]) => received.push(message));
+    await enter(bob, code, 'a wrong one');
+    await enter(bob, code, PASSWORD);
+    await set(alice, 'another one');
+    await vi.waitFor(() => expect(received.length).toBeGreaterThan(2));
+    const everything = JSON.stringify([received, alice.seen, bob.seen, lines]);
+    expect(lines.length).toBeGreaterThan(0);
+    for (const text of ['secret', 'a wrong one', 'another one', 'salt', 'hash']) {
+      expect(everything).not.toContain(text);
+    }
+
+    const [one, other] = [hashPassword(PASSWORD), hashPassword(PASSWORD)];
+    expect(one.hash.equals(other.hash)).toBe(false);
+    expect(Buffer.concat([one.salt, one.hash]).includes(PASSWORD)).toBe(false);
+  });
+
+  test('the list of rooms says that there is one', () => {
+    vi.useFakeTimers();
+    try {
+      const rooms = new Rooms(undefined, undefined, undefined, games);
+      const [visitor, host] = [fakeSocket(), randomPlayer()];
+      const lists: OpenRoom[][] = [];
+      const events = visitor as unknown as NodeJS.EventEmitter;
+      events.on('openRooms', ({ rooms: list }: { rooms: OpenRoom[] }) => lists.push(list));
+      rooms.watchRooms(visitor, 'poker');
+      const poker = games.find(({ manifest }) => manifest.id === 'poker')!.manifest;
+      rooms.create(fakeSocket(), host, { id: 'poker', config: defaultConfig(poker) }, PASSWORD);
+      vi.advanceTimersByTime(1000);
+      expect(lists.at(-1)).toMatchObject([{ locked: true }]);
+      rooms.setPassword(host, null);
+      vi.advanceTimersByTime(1000);
+      expect(lists.at(-1)).toMatchObject([{ locked: false }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 const rename = ({ client }: Visitor, name: string) =>

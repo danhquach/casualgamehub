@@ -3,6 +3,7 @@ import type { GameManifest } from '@hub/game-sdk';
 import type { ErrorCode, OpenRoom } from '@hub/protocol';
 import { playersText } from './game-setup';
 import { GamePicture } from './GamePicture';
+import { PasswordField, typedPassword } from './PasswordField';
 import { Problem } from './Problem';
 import { openHome, openRoom } from './room-route';
 import { Title } from './Title';
@@ -13,7 +14,7 @@ interface Props {
   rooms: readonly OpenRoom[] | null;
   /** Why a room could not be made. */
   problem: ErrorCode | null;
-  onCreate: () => void;
+  onCreate: (password?: string) => void;
 }
 
 /** Where players make a room for a game, or find one to join. */
@@ -24,9 +25,18 @@ export function GamePage({ game, rooms, problem, onCreate }: Props) {
         <Title>{game.name}</Title>
         <GamePicture id={game.id} />
         <p>For {playersText(game)}.</p>
-        <button type="button" className="main" onClick={onCreate}>
-          Create a room
-        </button>
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onCreate(typedPassword(event.currentTarget) ?? undefined);
+          }}
+        >
+          <PasswordField label="Password (optional)" />
+          <button type="submit" className="main">
+            Create a room
+          </button>
+        </form>
         {problem && <Problem code={problem} />}
         <button type="button" onClick={openHome}>
           All games
@@ -70,16 +80,21 @@ class OpenRooms extends Component<ListProps> {
         </p>
         {rooms && rooms.length > 0 && (
           <ul className="players" role="list" aria-label="Open rooms" ref={this.list}>
-            {rooms.map(({ code, host, players, playing }) => (
+            {rooms.map(({ code, host, players, playing, locked }) => (
               <li key={code} className="row">
                 <strong className="host">{host}</strong>
                 <span className="muted">{code}</span>
                 <span className="tag">{players === 1 ? '1 player' : `${players} players`}</span>
                 <span className="tag">{playing ? 'playing' : 'waiting'}</span>
+                {locked && (
+                  <span className="tag">
+                    <span aria-hidden>🔒</span> password
+                  </span>
+                )}
                 <button
                   type="button"
                   data-code={code}
-                  aria-label={`${playing ? 'Watch' : 'Join'} ${host}, room ${code}`}
+                  aria-label={`${playing ? 'Watch' : 'Join'} ${host}, room ${code}${locked ? ', password needed' : ''}`}
                   onClick={() => openRoom(code)}
                 >
                   {playing ? 'Watch' : 'Join'}

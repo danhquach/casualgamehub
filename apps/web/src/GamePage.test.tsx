@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { GamePage } from './GamePage';
 
-const open: OpenRoom = { code: 'BCDFGH', host: 'Brave Otter', players: 1, playing: false };
+const open: OpenRoom = { code: 'BCDFGH', host: 'Brave Otter', players: 1, playing: false, locked: false };
 
 const render = (rooms: readonly OpenRoom[] | null, problem: ErrorCode | null = null) =>
   renderToStaticMarkup(<GamePage game={games[0]!} {...{ rooms, problem }} onCreate={() => {}} />);
@@ -33,4 +33,11 @@ test('names are shown as text', () => {
 
 test('says why a room could not be made', () => {
   expect(render([], 'rate_limited')).toContain('Too many tries.');
+});
+
+test('a room with a password is marked', () => {
+  expect(render([open])).not.toContain('🔒');
+  const html = render([{ ...open, locked: true }]);
+  expect(html).toContain('🔒');
+  expect(html).toContain('aria-label="Join Brave Otter, room BCDFGH, password needed"');
 });

@@ -14,6 +14,7 @@ import { widerNetwork } from './address';
 import { HubError } from './hub-error';
 import { Log } from './log';
 import { Match, type Game } from './match';
+import { hashPassword, isPassword, type PasswordHash } from './password';
 import { RoomList } from './room-list';
 import type { HubSocket } from './sockets';
 import { uniqueName } from './unique-name';
@@ -45,6 +46,8 @@ interface Room {
   visited: Set<string>;
   /** Ids of players who may not come back. */
   kicked: Set<string>;
+  /** What new players have to know. */
+  password: PasswordHash | null;
   /** For the next match. */
   game: ChosenGame | null;
   /** The one being played, or the last one. */
@@ -106,7 +109,12 @@ export class Rooms {
     this.list.watch(socket, gameId);
   }
 
-  create(socket: HubSocket, player: Player, chosen: ChosenGame | null = null): string {
+  create(
+    socket: HubSocket,
+    player: Player,
+    chosen: ChosenGame | null = null,
+    password: string | null = null,
+  ): string {
     const game = chosen && this.checked(chosen);
     let code: string;
     do code = randomCode();
@@ -118,6 +126,7 @@ export class Rooms {
       offline: new Map(),
       visited: new Set(),
       kicked: new Set(),
+      password: password === null ? null : hashPassword(password),
       game,
       match: null,
     };
@@ -127,14 +136,18 @@ export class Rooms {
     return code;
   }
 
-  /** Also takes back the place of a player who was offline. */
-  join(socket: HubSocket, player: Player, code: string): void {
+  /** Also takes back the place of a player who was offline, which needs no password. */
+  join(socket: HubSocket, player: Player, code: string, password?: string): void {
     const room = this.byCode.get(code);
     if (!room) throw new HubError('room_not_found');
     if (room.kicked.has(player.playerId)) throw new HubError('kicked');
     const member = room.members.get(player.playerId);
     if (member?.socket === socket) return;
     if (!member && room.members.size >= MAX_ROOM_PLAYERS) throw new HubError('room_full');
+    if (!member && room.password) {
+      if (password === undefined) throw new HubError('password_needed');
+      if (!isPassword(password, room.password)) throw new HubError('wrong_password');
+    }
     this.enter(socket, player, room);
   }
 
@@ -174,6 +187,13 @@ export class Rooms {
     member.player = withUniqueName(room, player);
     if (member.player.name === name) return;
     room.match?.update(member.player);
+    this.announce(room);
+  }
+
+  /** For players who join from now on. Null for none. */
+  setPassword(host: Player, password: string | null): void {
+    const room = this.roomOfHost(host);
+    room.password = password === null ? null : hashPassword(password);
     this.announce(room);
   }
 
@@ -267,7 +287,13 @@ export class Rooms {
       perNetwork.set(network, listed);
       if (listed > MAX_LISTED_PER_NETWORK) continue;
       const host = members.get(hostId)!.player.name;
-      open.push({ code, host, players: online.length, playing: match?.running ?? false });
+      open.push({
+        code,
+        host,
+        players: online.length,
+        playing: match?.running ?? false,
+        locked: room.password !== null,
+      });
     }
     open.sort((a, b) => Number(a.playing) - Number(b.playing));
     return open.slice(0, MAX_OPEN_ROOMS);
@@ -366,6 +392,7 @@ function chooseHost(room: Room): void {
 function sendRoom(room: Room): void {
   chooseHost(room);
   const { code, hostId, members, game } = room;
+  const locked = room.password !== null;
   const match = room.match?.info() ?? null;
   const all = [...members.values()];
   const players = all.map(({ player, socket, watching }) => ({
@@ -374,7 +401,7 @@ function sendRoom(room: Room): void {
     watching,
   }));
   for (const { socket } of all) {
-    socket?.emit('room', { code, hostId, players, game, match });
+    socket?.emit('room', { code, hostId, locked, players, game, match });
   }
 }
 

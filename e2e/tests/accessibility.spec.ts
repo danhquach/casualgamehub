@@ -73,6 +73,17 @@ test('the hub', async ({ openPlayers }) => {
   await bob.goto('./#/r/BCDFGH');
   await expect(bob.getByRole('alert')).toBeVisible();
   await expectAccessible(bob);
+
+  await button(alice, 'Set a password').click();
+  await alice.getByLabel('New password').fill('secret');
+  await expectAccessible(alice);
+  await button(alice, 'Save').click();
+  await expect(alice.getByText('New players need the password.')).toBeVisible();
+  await bob.goto(alice.url());
+  await bob.getByLabel('Password', { exact: true }).fill('wrong');
+  await button(bob, 'Join').click();
+  await expect(bob.getByRole('alert')).toBeVisible();
+  await expectAccessible(alice, bob);
 });
 
 test('the pages when something is wrong', async ({ openPlayers }) => {

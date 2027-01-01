@@ -16,7 +16,7 @@ It is free, runs in the browser on phones and computers, and needs no account. I
 2. The host chooses the settings, and starts. Everyone else can play or only watch.
 3. After a match, the host starts a rematch or changes the game.
 
-Everyone can see and join the open rooms of a game.
+Everyone can see and join the open rooms of a game. To play only with people you know, give the room a password, when you create it or later.
 
 If you lose the connection or reload the page, you have 10 minutes to come back to your place. The match goes on meanwhile, so you may miss turns.
 
