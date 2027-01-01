@@ -1,7 +1,7 @@
 import type { MatchInfo, RoomPlayer } from '@hub/protocol';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { MatchCard } from './MatchCard';
+import { endingOf, MatchCard } from './MatchCard';
 
 const player = (n: number, name: string): RoomPlayer => ({
   playerId: `00000000-0000-4000-8000-00000000000${n}`,
@@ -60,12 +60,27 @@ describe('the result', () => {
 
   test.each<[string, MatchInfo, RoomPlayer]>([
     ['You won!', over(['seat-1']), ann],
-    ['Ann won.', over(['seat-1']), ben],
+    ['You lost. Ann won.', over(['seat-1']), ben],
+    ['Ann won.', over(['seat-1']), cy],
     ['Ann and Ben won.', over(['seat-1', 'seat-2']), cy],
-    ['Nobody won.', over([]), ann],
+    ['It is a draw.', over([]), ann],
     ['A mistake in the game ended this match.', match({ status: 'failed' }), ann],
   ])('%s', (text, info, me) => {
     expect(render(info, me)).toContain(`${text}</h2>`);
+  });
+
+  test('is an ending only for who played', () => {
+    expect(endingOf(over(['seat-1']), 'seat-1')).toBe('won');
+    expect(endingOf(over(['seat-1']), 'seat-2')).toBe('lost');
+    expect(endingOf(over(['seat-1']))).toBe('over');
+    expect(endingOf(over([]), 'seat-1')).toBe('over');
+  });
+
+  test('does not play again for someone who comes later', () => {
+    const html = render(over(['seat-1']));
+    expect(html).not.toContain('See the board');
+    expect(html).not.toContain('inert');
+    expect(html).toContain('stage over');
   });
 
   test('names are shown as text', () => {

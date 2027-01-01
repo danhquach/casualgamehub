@@ -130,6 +130,7 @@ test('what a screen reader gets in a room', async ({ openPlayers }) => {
   // With "you", "host" and "online" as text.
   await expect(alice.getByRole('main')).toMatchAriaSnapshot(`
     - heading "Casual Game Hub" [level=1]
+    - button "Sound" [pressed]
     - status: "Server: online"
     - group:
       - paragraph:

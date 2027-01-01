@@ -22,7 +22,9 @@ test('a player who loses the connection in a room gets their place back', async 
   network.disconnect();
   await expect(alice.getByRole('status')).toHaveText('Connection lost. Reconnecting…');
   await expect(players(alice)).toHaveCount(2);
-  for (const button of await alice.getByRole('button').all()) await expect(button).toBeDisabled();
+  // The sound works without the server.
+  const buttons = await alice.getByRole('button').and(alice.locator(':not(.sound)')).all();
+  for (const button of buttons) await expect(button).toBeDisabled();
   await expect(players(bob).first()).toContainText('offline');
 
   network.restore();

@@ -63,7 +63,7 @@ The picture is `src/client/art/picture.webp` of the game, 480 by 360 pixels, and
 - It fits a screen 320 pixels wide, and things to tap are at least 24 pixels.
 - `mySeat` is null for a spectator.
 
-The hub shows the title, who won, rematch and change game, and an error when the screen fails.
+The hub shows the title, a large result over the board at the end, rematch and change game, and an error when the screen fails.
 
 ## 5. Test it
 
