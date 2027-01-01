@@ -215,7 +215,8 @@ test('by keyboard, and without movement', async ({ openPlayers }) => {
   expect(moving).toBe(0);
 });
 
-test('swipes on a small phone', async ({ openPlayers }) => {
+test('swipes on a small phone', async ({ openPlayers, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Playwright can only swipe there');
   const viewport = { width: 320, height: 568 };
   const pages = await openPlayers(2, { viewport, hasTouch: true, isMobile: true });
   await start(pages);

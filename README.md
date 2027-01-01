@@ -45,7 +45,7 @@ Run from the repo root.
 
 ### Browser tests
 
-Install the browser once with `pnpm --filter @hub/e2e exec playwright install chromium`.
+Install the browsers once with `pnpm --filter @hub/e2e exec playwright install`. The tests run in Chromium, Firefox and WebKit, the engine of Safari. `pnpm e2e --project chromium` runs them in one.
 
 Import `test` from `e2e/players.ts` and call `openPlayers(n)` to get `n` separate players:
 
@@ -55,7 +55,7 @@ test('two players', async ({ openPlayers }) => {
 });
 ```
 
-When a test fails, its trace and screenshots are in `e2e/test-results`. In CI, download the `e2e-failures` artifact from the run.
+When a test fails, its trace and screenshots are in `e2e/test-results`. In CI, download the `e2e-failures-…` artifact of the browser from the run.
 
 ## Deployment
 

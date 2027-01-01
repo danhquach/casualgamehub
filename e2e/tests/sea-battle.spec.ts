@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from '../players';
+import { expect, pressTab, test } from '../players';
 
 const PHONE_WIDTH = 320;
 
@@ -100,7 +100,7 @@ test('ships are placed and shots fired with only a keyboard', async ({ openPlaye
   await keyboard.press('Enter');
   await expect(button(alice, 'Sloop (2)')).toHaveAttribute('aria-pressed', 'true');
 
-  await keyboard.press('Tab');
+  await pressTab(alice);
   const first = grid(alice, 'Your ships').getByRole('button').first();
   await expect(first).toBeFocused();
   await keyboard.press('ArrowLeft');
@@ -108,13 +108,13 @@ test('ships are placed and shots fired with only a keyboard', async ({ openPlaye
   await keyboard.press('ArrowDown');
   await keyboard.press('ArrowRight');
   await expect(grid(alice, 'Your ships').getByRole('button').nth(11)).toBeFocused();
-  await keyboard.press('Tab');
+  await pressTab(alice);
   await expect(button(alice, 'Turn Sloop')).toBeFocused();
   const before = await cellNames(ships(grid(alice, 'Your ships')));
   await keyboard.press('Enter');
   await expect.poll(() => cellNames(ships(grid(alice, 'Your ships')))).not.toEqual(before);
-  await keyboard.press('Tab');
-  await keyboard.press('Tab');
+  await pressTab(alice);
+  await pressTab(alice);
   await expect(button(alice, 'Ready')).toBeFocused();
   await keyboard.press('Enter');
   await expect(alice.getByText(/^Waiting for/)).toBeVisible();
@@ -125,7 +125,7 @@ test('ships are placed and shots fired with only a keyboard', async ({ openPlaye
     await grid(bob, /'s ships/).getByRole('button').first().click();
   }
   await expect(myTurn(alice)).toBeVisible();
-  await keyboard.press('Tab');
+  await pressTab(alice);
   await keyboard.press('ArrowRight');
   await keyboard.press('Space');
   await expect(alice.getByText('You shot at B1 and')).toBeVisible();

@@ -137,7 +137,7 @@ test('on phones, a match that ends with the assassin', async ({ openPlayers }) =
   await reveal(first, assassin!);
   await expect(second.guesser.getByRole('heading', { name: 'You won!' })).toBeVisible();
   await expect(first.guesser.getByText(`${first.name} found the assassin.`)).toBeVisible();
-  await expect(cards(first.guesser).filter({ hasText: '✓ ✖ assassin' })).toHaveCount(1);
+  await expect(cards(first.guesser).filter({ hasText: '✓ ✕ assassin' })).toHaveCount(1);
   await expectToFit(first.guesser);
 });
 

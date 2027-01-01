@@ -15,7 +15,12 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    // The engine of Safari.
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+  ],
   // Runs the built apps. A server already on these ports is an error, so a
   // running `pnpm dev` is never tested by accident.
   webServer: [

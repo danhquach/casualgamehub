@@ -15,7 +15,7 @@ export const KIND_TEXT: Readonly<Record<Kind, string>> = {
   sun: '☀\u{fe0e} Sun',
   moon: '☾ Moon',
   neutral: '○ nobody',
-  assassin: '✖ assassin',
+  assassin: '✕ assassin',
 };
 
 const NAME: Readonly<Record<Team, string>> = { sun: 'Sun', moon: 'Moon' };

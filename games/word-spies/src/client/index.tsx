@@ -55,13 +55,11 @@ export default function WordSpies(props: GameClientProps<View, Action>) {
         <p className={`word-spies-role ${me.team} ${me.role}`}>{roleText(me)}</p>
       )}
       {givesClue && (
-        <>
-          <ClueForm
-            active={canAct}
-            onClue={(word, number) => void act({ type: 'clue', word, number })}
-          />
-          {alert}
-        </>
+        <ClueForm
+          active={canAct}
+          onClue={(word, number) => void act({ type: 'clue', word, number })}
+          alert={alert}
+        />
       )}
       {playing && me?.team && !spymasterOf(players, me.team) && (
         <div className="row">
