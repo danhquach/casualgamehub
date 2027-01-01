@@ -109,17 +109,24 @@ test('a full match to a win with 150 ms to the server and back', async ({ openPl
   await start(pages);
   await expect(watcher.getByRole('img', { name: /^Gems/ })).toHaveCount(2);
 
-  // The swap is on the screen before the server can have answered.
+  // The first change on the screen is the swap, before the server has answered.
   const first = await bestSwap(winner);
   const before = await gemsOf(winner);
   await cells(winner).nth(first.from).click();
   const early = await cells(winner).nth(first.to).evaluate((cell) => {
+    // Not the next frame: a slow browser may draw it after the move.
+    const change = new Promise<{ gem: string | null; noSwapYet: number }>((resolve) => {
+      new MutationObserver(() => {
+        const texts = [...document.querySelectorAll('p')].map((p) => p.textContent);
+        const noSwapYet = texts.filter((text) => text === 'No swap yet.').length;
+        resolve({ gem: cell.getAttribute('aria-label'), noSwapYet });
+      }).observe(cell, { attributeFilter: ['aria-label'] });
+    });
     (cell as HTMLElement).click();
-    return new Promise<string | null>((resolve) =>
-      requestAnimationFrame(() => resolve(cell.getAttribute('aria-label'))),
-    );
+    return change;
   });
-  expect(early).toContain(before[first.from]!);
+  expect(early.gem).toContain(before[first.from]!);
+  expect(early.noSwapYet).toBe(2);
   await expect(winner.getByText('No swap yet.')).toHaveCount(1);
   await expect(grid(winner)).toHaveAttribute('aria-busy', 'false');
 

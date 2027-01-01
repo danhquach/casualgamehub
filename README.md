@@ -2,7 +2,30 @@
 
 A browser hub for playing games with friends. Each game is a separate module.
 
-**Play:** https://danhquach.github.io/casualgamehub/
+**Play now:** https://danhquach.github.io/casualgamehub/
+
+It is free, runs in the browser on phones and computers, and needs no account. If nobody has played for a while, the server needs about a minute to wake up.
+
+| Sea Battle | Word Spies | Poker | Match-3 Battle |
+|---|---|---|---|
+| ![Two boards with hits and misses](docs/images/sea-battle.png) | ![The spymaster's view of 25 words](docs/images/word-spies.png) | ![A poker table after the flop](docs/images/poker.png) | ![Two boards of gems with health bars](docs/images/match3-battle.png) |
+
+## How to play
+
+1. Choose **Create a room** and send the link or the six-character code to your friends.
+2. The host chooses a game and its settings, and starts. Everyone else can play or only watch.
+3. After a match, the host starts a rematch or changes the game.
+
+If you lose the connection or reload the page, you have 10 minutes to come back to your place. The match goes on meanwhile, so you may miss turns.
+
+| Game | Players | Goal |
+|---|---|---|
+| **Sea Battle** | 2 | Place five ships, then take turns to shoot at the other fleet. Whoever sinks all ships first wins. |
+| **Word Spies** | 4 to 10 | Two teams look for their agents behind 25 words. The spymaster gives one word and a number as a clue, and the team guesses. The first team to find all its agents wins. Who finds the assassin loses. |
+| **Poker** | 2 to 8 | No-limit hold'em. Play chips only, with no cash value. The last one with chips wins. |
+| **Match-3 Battle** | 2 | Swap gems to make lines, both at the same time. Lines do damage, heal or shield. Bring the other player's health to zero, or have more when the time is up. |
+
+## More
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Tickets](docs/TICKETS.md)
