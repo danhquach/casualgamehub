@@ -39,13 +39,9 @@ export function skillsText(skills: readonly SkillUse[]): string {
   return skills.map((use) => `${nameOf(use.kind)}: ${effectText(use)}.`).join(' ');
 }
 
-/** The last skills that hit this player, and the last ones that were for them. */
-export function skillsOn(player: PlayerView, other: PlayerView) {
-  const from = ({ seat, move }: PlayerView, attack: boolean) => ({
-    id: `${seat} ${move?.id}`,
-    skills: (move?.skills ?? []).filter(({ kind }) => 'damage' in SKILLS[kind] === attack),
-  });
-  return [from(other, true), from(player, false)];
+/** The skills of a move that are for the other player, or the ones that are for its own. */
+export function skillsOf(move: Move | null, attacks: boolean): SkillUse[] {
+  return (move?.skills ?? []).filter(({ kind }) => 'damage' in SKILLS[kind] === attacks);
 }
 
 /** What a move did, such as "Fire: 16 damage. Combo of 2." */

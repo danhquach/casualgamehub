@@ -12,6 +12,12 @@ export const EARLY_MS = 150;
 export const FULL_CHARGE = 10;
 export const MAX_DEFENCE = 30;
 
+/** How much a group charges the skill of its element. `step` counts from 0. */
+export function chargeOf(gems: number, step: number): number {
+  const charge = gems === 3 ? 3 : gems === 4 ? 5 : 8 + 3 * (gems - 5);
+  return charge + Math.min(step, 3);
+}
+
 /** What the skill of each element does. `pierces`: defence does not help against it. */
 export const SKILLS: Readonly<Record<Kind, Skill>> = {
   fire: { damage: 16 },

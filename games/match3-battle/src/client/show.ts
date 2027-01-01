@@ -1,5 +1,23 @@
-import { columnOf, FROZEN, groupsOf, rowOf, SIZE, type Board } from '../board.ts';
-import { EARLY_MS, STEP_MS, type Move, type PlayerView, type Step } from '../view.ts';
+import {
+  columnOf,
+  FROZEN,
+  groupsOf,
+  KINDS,
+  kindOf,
+  rowOf,
+  SIZE,
+  type Board,
+  type Kind,
+} from '../board.ts';
+import {
+  chargeOf,
+  EARLY_MS,
+  FULL_CHARGE,
+  STEP_MS,
+  type Move,
+  type PlayerView,
+  type Step,
+} from '../view.ts';
 
 /** How long two gems take to change places. */
 export const SWAP_MS = 150;
@@ -7,6 +25,8 @@ export const SWAP_MS = 150;
 const MIN_STEP_MS = 160;
 /** The part of a step in which gems disappear. Then the others fall. */
 const CLEARING = 0.4;
+/** How long a skill takes to get to whom it is for. */
+export const FLY_MS = 300;
 
 export interface ShownGem {
   /** Stays the same while the gem moves. */
@@ -15,6 +35,18 @@ export interface ShownGem {
   gem: number;
   /** For a new gem, how many rows it falls. */
   drop: number;
+}
+
+/** Gems that were just cleared together. */
+export interface Burst {
+  /** A new one for every burst. */
+  id: number;
+  /** `strong` in lines of four or more. */
+  cells: readonly { cell: number; kind: Kind; strong: boolean }[];
+  /** Which step of the move it is, from 1. */
+  combo: number;
+  /** How long the step takes. */
+  ms: number;
 }
 
 export interface Shown {
@@ -26,6 +58,14 @@ export interface Shown {
   busy: boolean;
   /** How long gems fall. */
   fallMs: number;
+  /** The last one, which stays here when it is over. */
+  burst: Burst | null;
+  /** How full the skills are after the steps that were shown. */
+  charge: readonly number[];
+  /** The last move whose steps were all shown. Its skills are on their way then. */
+  done: Move | null;
+  /** The last move whose skills have arrived. */
+  landed: Move | null;
 }
 
 /**
@@ -38,6 +78,8 @@ export class BoardShow {
   private readonly listeners = new Set<() => void>();
   /** Goes up whenever something new starts, which stops what was going on. */
   private run = 0;
+  /** Until the skills of the last move arrive. */
+  private landing?: ReturnType<typeof setTimeout>;
   /** The own swap that the server has not answered yet, and when it was made. */
   private pending: { from: number; to: number; at: number } | null = null;
 
@@ -47,7 +89,16 @@ export class BoardShow {
     /** Without movement: every move goes straight to its end. */
     private readonly still: () => boolean,
   ) {
-    this.shown = { gems: this.fresh(player.board), clearing: [], busy: false, fallMs: 0 };
+    this.shown = {
+      gems: this.fresh(player.board),
+      clearing: [],
+      busy: false,
+      fallMs: 0,
+      burst: null,
+      charge: player.charge,
+      done: player.move,
+      landed: player.move,
+    };
   }
 
   get = (): Shown => this.shown;
@@ -65,6 +116,7 @@ export class BoardShow {
   /** Stops everything that was going on. */
   stop(): void {
     this.run++;
+    clearTimeout(this.landing);
     this.pending = null;
   }
 
@@ -81,7 +133,13 @@ export class BoardShow {
     const swap = this.pending;
     this.pending = null;
     const next = move?.id === (before.move?.id ?? 0) + 1;
-    if (!move || !next || this.unlockAt <= this.now()) return void this.wait();
+    // The skills of the last move go now, if it was not over yet.
+    if (before.move && this.shown.done !== before.move && !this.still()) {
+      this.cast(before.move, before.charge);
+    }
+    if (!move || !next) return void this.wait();
+    // Too late for the gems, but not for the skills.
+    if (this.unlockAt <= this.now()) return void this.wait(!this.still());
 
     const mine = swap?.from === move.from && swap.to === move.to;
     // The last move is not over yet: go straight to its end.
@@ -101,8 +159,7 @@ export class BoardShow {
     this.exchange(from, to);
     if (!(await this.sleep(SWAP_MS, run)) || this.still()) return;
     // What the first step clears is certain, so there is no need to wait for the server.
-    const board = this.shown.gems.map(({ gem }) => gem);
-    this.set({ clearing: groupsOf(board).flatMap(({ cells }) => cells) });
+    this.clear(this.groups().flatMap(({ cells }) => cells), 0, STEP_MS);
   }
 
   /** The server refused the swap. */
@@ -132,7 +189,8 @@ export class BoardShow {
   }
 
   /** `swappedAt` is null if the swap is not shown yet. */
-  private async play({ from, to, steps }: Move, swappedAt: number | null) {
+  private async play(move: Move, swappedAt: number | null) {
+    const { from, to, steps } = move;
     const run = this.start();
     if (swappedAt === null) {
       swappedAt = this.now();
@@ -145,18 +203,35 @@ export class BoardShow {
     const left = (this.unlockAt - this.now() + begun) / steps.length;
     const stepMs = Math.max(MIN_STEP_MS, Math.min(STEP_MS, left));
     for (const [i, step] of steps.entries()) {
+      const groups = this.groups();
+      // The first step of an own swap can be on the screen already.
+      if (this.shown.clearing.length === 0) this.clear(step.cleared, i, stepMs);
       this.set({ clearing: step.cleared, fallMs: stepMs * (1 - CLEARING) });
       if (!(await this.sleep(stepMs * CLEARING - (i === 0 ? begun : 0), run))) return;
       this.fall(step);
       if (!(await this.sleep(stepMs * (1 - CLEARING), run))) return;
+      const charge = [...this.shown.charge];
+      for (const { kind, cells } of groups) {
+        const at = KINDS.indexOf(kind);
+        charge[at] = Math.min(FULL_CHARGE, charge[at]! + chargeOf(cells.length, i));
+      }
+      this.set({ charge });
     }
+    this.cast(move, this.player.charge);
     if (await this.sleep(this.unlockAt - this.now(), run)) this.finish();
   }
 
   /** Shows the board of the server at once, and waits until the player can swap. */
-  private async wait() {
+  private async wait(cast = false) {
     const run = this.start();
     this.settle();
+    const { charge, move } = this.player;
+    if (cast) {
+      this.cast(move!, charge);
+    } else {
+      clearTimeout(this.landing);
+      this.set({ charge, done: move, landed: move });
+    }
     if (await this.sleep(this.unlockAt - this.now(), run)) this.finish();
   }
 
@@ -175,6 +250,30 @@ export class BoardShow {
     // Also waits a moment for 0, so whatever starts right after this call counts.
     await (ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : null);
     return run === this.run;
+  }
+
+  private groups() {
+    return groupsOf(this.shown.gems.map(({ gem }) => gem));
+  }
+
+  /** Shows that these gems go. `step` counts from 0. */
+  private clear(clearing: readonly number[], step: number, ms: number) {
+    const strong = this.groups().flatMap(({ cells }) => (cells.length > 3 ? cells : []));
+    const cells = clearing.map((cell) => ({
+      cell,
+      kind: kindOf(this.shown.gems[cell]!.gem),
+      strong: strong.includes(cell),
+    }));
+    const id = (this.shown.burst?.id ?? 0) + 1;
+    this.set({ clearing, burst: { id, cells, combo: step + 1, ms } });
+  }
+
+  /** The skills of a move are used, and arrive a moment later. */
+  private cast(move: Move, charge: readonly number[]) {
+    clearTimeout(this.landing);
+    // Those of the move before arrive now, if they have not yet.
+    this.set({ charge, landed: this.shown.done, done: move });
+    this.landing = setTimeout(() => this.set({ landed: move }), FLY_MS);
   }
 
   private settle() {

@@ -62,6 +62,7 @@ The picture is `src/client/art/picture.webp` of the game, 480 by 360 pixels, and
 - Everything works by keyboard. Use `aria-disabled` for a button that is only off for a moment: `disabled` takes the focus away.
 - It fits a screen 320 pixels wide, and things to tap are at least 24 pixels.
 - `mySeat` is null for a spectator.
+- If the last move takes longer than a second to show, call `holdResult(true)` until it is over. The result waits for it.
 
 The hub shows the title, a large result over the board at the end, rematch and change game, and an error when the screen fails.
 

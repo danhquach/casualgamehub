@@ -15,7 +15,8 @@ async function play(pages: Page[]) {
     alice.getByRole('listitem').filter({ hasText: 'watching' }),
   ).toHaveCount(1);
   await button(alice, 'Start').click();
-  await expect(heading(alice, 'Poker')).toBeVisible();
+  // What is below the game moves down when it appears, and a click would miss it.
+  for (const page of pages) await expect(page.getByRole('region', { name: 'Table' })).toBeVisible();
 }
 
 test('the result covers the board, can be closed, and does not come back', async ({
@@ -107,7 +108,7 @@ test('with reduced motion, nothing moves', async ({ openPlayers }) => {
             .length,
       );
   // It only waits a moment, so nobody presses a button by accident.
-  await expect.poll(moving, { timeout: 1_500 }).toBe(0);
+  await expect.poll(moving, { timeout: 2_500 }).toBe(0);
 });
 
 test('the sound switch is remembered', async ({ openPlayers }) => {

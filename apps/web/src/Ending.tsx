@@ -1,10 +1,12 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { play, stop, type Tune } from './sound';
 
 interface Props {
   ending: Tune;
   /** What the heading says, which is read aloud. Here it is only for the eye. */
   result: string;
+  /** Whether the focus was on the board when the match ended. */
+  boardHadFocus: RefObject<boolean>;
   /** Shows the final board. */
   onClose: () => void;
   /** What can come next. */
@@ -15,7 +17,7 @@ const PICTURE: Record<Tune, string> = { won: '🏆', lost: '😔', over: '🏁' 
 const CONFETTI = 36;
 
 /** Covers the board when a match has just ended. */
-export function Ending({ ending, result, onClose, children }: Props) {
+export function Ending({ ending, result, boardHadFocus, onClose, children }: Props) {
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void play(ending);
@@ -23,8 +25,10 @@ export function Ending({ ending, result, onClose, children }: Props) {
   }, [ending]);
   useEffect(() => {
     // The board loses the focus. Not to the heading, which is read aloud anyway.
-    if (document.activeElement?.closest('[inert]')) card.current!.focus({ preventScroll: true });
-  }, []);
+    const { activeElement } = document;
+    const lost = activeElement === document.body || activeElement?.closest('[inert]');
+    if (boardHadFocus.current && lost) card.current!.focus({ preventScroll: true });
+  }, [boardHadFocus]);
   return (
     <div className={`ending ${ending}`}>
       {ending === 'won' && (
@@ -35,7 +39,7 @@ export function Ending({ ending, result, onClose, children }: Props) {
               style={{
                 // Looks like chance, but is the same every time.
                 left: `${(i * 37) % 100}%`,
-                animationDelay: `${600 + ((i * 53) % 900)}ms`,
+                animationDelay: `${1000 + ((i * 53) % 900)}ms`,
                 background: `hsl(${(i * 67) % 360} 85% 55%)`,
               }}
             />

@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { FROZEN } from '../board';
 import type { Move, PlayerView, View } from '../view';
+import { lookOf } from './Impact';
 import Match3Battle from './index';
-import { cellText, chargeText, endText, iceText, moveText, skillsOn } from './text';
+import { cellText, chargeText, endText, iceText, moveText, skillsOf } from './text';
 
 const [A, B]: [SeatId, SeatId] = ['seat-1', 'seat-2'];
 const board = Array.from({ length: 64 }, (_, cell) => (2 * Math.floor(cell / 8) + (cell % 8)) % 5);
@@ -41,6 +42,7 @@ const render = (mySeat: SeatId | null, change: Partial<View> = {}) =>
       active
       send={() => Promise.resolve({ ok: true })}
       now={() => 0}
+      holdResult={() => {}}
     />,
   );
 
@@ -117,12 +119,11 @@ const skills: Move['skills'] = [
   { ...use, kind: 'wood', health: 9 },
 ];
 
-test('attacks show on the board of who is hit, the rest on the own one', () => {
-  const [a, b] = [{ ...player(A), move: { ...move, skills } }, player(B)];
-  const kindsOn = (on: PlayerView, other: PlayerView) =>
-    skillsOn(on, other).map((each) => each.skills.map(({ kind }) => kind));
-  expect(kindsOn(a, b)).toEqual([[], ['wood']]);
-  expect(kindsOn(b, a)).toEqual([['metal'], []]);
+test('attacks are for the other player, the rest is for the own one', () => {
+  const kinds = (attacks: boolean) => skillsOf({ ...move, skills }, attacks).map(({ kind }) => kind);
+  expect(kinds(true)).toEqual(['metal']);
+  expect(kinds(false)).toEqual(['wood']);
+  expect(skillsOf(null, true)).toEqual([]);
 });
 
 test('skills are read aloud, for players and spectators, but not shown again after a reload', () => {
@@ -147,4 +148,18 @@ test('why it ended', () => {
   expect(text('time')).toContain('Ann had more health');
   expect(text('damage')).toContain('Ann dealt more damage');
   expect(text('draw', null)).toContain('the same damage');
+});
+
+test('what skills did has a look for each', () => {
+  const nothing = { kind: 'fire', damage: 0, blocked: 0, frozen: 0, defence: 0, health: 0 } as const;
+  const looks = [
+    { damage: 9 },
+    { damage: 9, blocked: 3 },
+    { blocked: 9 },
+    { damage: 9, frozen: 3 },
+    { defence: 9 },
+    { health: 9 },
+    {},
+  ].map((use) => lookOf({ ...nothing, ...use }));
+  expect(looks).toEqual(['hurt', 'hurt', 'blocked', 'frozen', 'shielded', 'healed', 'nothing']);
 });

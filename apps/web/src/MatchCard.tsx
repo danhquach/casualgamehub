@@ -1,4 +1,13 @@
-import { Component, Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Component,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { SeatInfo } from '@hub/game-sdk';
 import type { ChosenGame, MatchInfo, Player, RoomPlayer } from '@hub/protocol';
 import { games } from '@hub/registry';
@@ -27,6 +36,9 @@ interface Props {
   onChangeGame: () => Promise<boolean>;
 }
 
+/** In this time, the last view arrives after the match is over. */
+const VIEW_MS = 100;
+
 /** The match, and afterwards its result. */
 export function MatchCard(props: Props) {
   const { me, isHost, chosen, match, view, online, players, onAct, now } = props;
@@ -38,13 +50,28 @@ export function MatchCard(props: Props) {
   // Not for someone who comes when it is over, such as after a reload.
   const [sawMatch] = useState(match.status === 'playing');
   const [closed, setClosed] = useState(false);
+  // The game can hold the result back, once it has the last view. That comes after the status.
+  const [held, setHeld] = useState(false);
+  const [ready, setReady] = useState(false);
+  const over = match.status === 'over';
+  const board = useRef<HTMLDivElement>(null);
+  const boardHadFocus = useRef(false);
+  useLayoutEffect(() => {
+    // Out of reach now, so browsers take the focus from it before the result is there.
+    boardHadFocus.current = over && board.current?.contains(document.activeElement) === true;
+  }, [over]);
+  useEffect(() => {
+    if (!over) return;
+    const timer = setTimeout(() => setReady(true), VIEW_MS);
+    return () => clearTimeout(timer);
+  }, [over]);
   const heading = useRef<HTMLDivElement>(null);
   if (!game) return null;
 
   const Screen = screens[game.id]!;
   const playing = match.status === 'playing';
   const result = resultOf(match, seat?.id);
-  const ending = match.status === 'over' && sawMatch && !closed ? endingOf(match, seat?.id) : null;
+  const ending = over && sawMatch && !closed ? endingOf(match, seat?.id) : null;
   const next = !playing && (
     <>
       <Start {...{ isHost, game, players }} onStart={props.onRematch} label="Rematch" />
@@ -65,9 +92,9 @@ export function MatchCard(props: Props) {
             : 'You can play in the next match.'}
         </p>
       )}
-      <div className={playing ? 'stage' : 'stage over'}>
+      <div className={playing || held ? 'stage' : 'stage over'}>
         {/* Out of reach while the result covers it. */}
-        <div className="board" inert={ending !== null}>
+        <div className="board" ref={board} inert={ending !== null}>
           {view && (
             <ScreenGuard>
               <Suspense fallback={<p>Loading the game…</p>}>
@@ -79,14 +106,15 @@ export function MatchCard(props: Props) {
                   active={online && playing && seat !== undefined}
                   send={onAct}
                   now={now}
+                  holdResult={setHeld}
                 />
               </Suspense>
             </ScreenGuard>
           )}
         </div>
-        {ending && (
+        {ending && ready && !held && (
           <Ending
-            {...{ ending, result }}
+            {...{ ending, result, boardHadFocus }}
             onClose={() => {
               setClosed(true);
               // The button is gone, and the focus with it.

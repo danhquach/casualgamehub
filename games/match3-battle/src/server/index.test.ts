@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { CELLS, isFrozen, KINDS, neighboursOf, SIZE, swapProblem, type Board } from '../board';
 import { manifest } from '../manifest';
 import {
+  chargeOf,
   EARLY_MS,
   FULL_CHARGE,
   MAX_DEFENCE,
@@ -13,7 +14,7 @@ import {
   type Action,
   type PlayerView,
 } from '../view';
-import { chargeOf, game, READY_MS, type State } from './index';
+import { game, READY_MS, type State } from './index';
 import { freeze, MAX_STEPS } from './play';
 
 const A: SeatId = 'seat-1';

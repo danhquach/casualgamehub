@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CELLS, FROZEN, groupsOf, neighboursOf, swapped, swapProblem, type Board } from '../board';
 import { newBoard, playSwap } from '../server/play';
 import { EARLY_MS, STEP_MS, type Move, type PlayerView } from '../view';
-import { BoardShow, cellTowards, SWAP_MS, type Shown } from './show';
+import { BoardShow, cellTowards, FLY_MS, SWAP_MS, type Shown } from './show';
 
 beforeEach(() => void vi.useFakeTimers({ now: 0 }));
 afterEach(() => void vi.useRealTimers());
@@ -223,4 +223,80 @@ test('a swipe goes to the next cell in its direction', () => {
     null,
     null,
   ]);
+});
+
+test('charge comes with every step, and skills arrive after the last one', async () => {
+  const player = start();
+  const { show, seen } = open(player);
+  await pass(0);
+  const [moved] = someMove(player, 3);
+  const next = { ...moved, charge: [1, 2, 3, 4, 5] };
+  show.update(next);
+  await pass(10_000);
+  const bursts = new Map(seen.flatMap(({ burst }) => (burst ? [[burst.id, burst]] : [])));
+  expect([...bursts.values()].map(({ combo }) => combo)).toEqual(
+    next.move!.steps.map((_, i) => i + 1),
+  );
+  for (const [i, { cells }] of [...bursts.values()].entries()) {
+    expect(cells.map(({ cell }) => cell)).toEqual(next.move!.steps[i]!.cleared);
+  }
+  const before = seen.filter(({ done, burst }) => burst && !done);
+  // Charge only goes up, until the skills are used.
+  const sums = before.map(({ charge }) => charge.reduce((a, b) => a + b));
+  expect(sums).toEqual([...sums].sort((a, b) => a - b));
+  expect(sums.at(-1)).toBeGreaterThan(0);
+  const used = seen.find(({ done }) => done)!;
+  expect(used).toMatchObject({ landed: null, charge: next.charge });
+  const landed = seen.find((shown) => shown.landed)!;
+  expect(landed.at - used.at).toBe(FLY_MS);
+});
+
+test('an own swap shows its first burst once', async () => {
+  const player = start();
+  const { show, seen } = open(player);
+  await pass(0);
+  const [next, from, to] = someMove(player, 1, 200);
+  void show.swap(from, to);
+  await pass(400);
+  show.update(next);
+  await pass(10_000);
+  expect(Math.max(...seen.map(({ burst }) => burst?.id ?? 0))).toBe(next.move!.steps.length);
+});
+
+test('without movement, and after a reload, everything has already arrived', async () => {
+  const player = start();
+  const [next] = someMove(player, 2);
+  const { show } = open(player, true);
+  await pass(0);
+  show.update({ ...next, charge: [9, 9, 9, 9, 9] });
+  expect(show.get()).toMatchObject({ landed: next.move, done: next.move, charge: [9, 9, 9, 9, 9] });
+  expect(open(next).show.get()).toMatchObject({ landed: next.move, done: next.move, burst: null });
+});
+
+test('the skills of a move that comes late still fly', async () => {
+  const player = start();
+  const { show, seen } = open(player);
+  const [next] = someMove(player);
+  await pass(next.readyAt + 500);
+  show.update(next);
+  expect(show.get()).toMatchObject({ done: next.move, landed: null });
+  expect(boardOf(show.get())).toEqual(next.board);
+  await pass(FLY_MS);
+  expect(show.get().landed).toBe(next.move);
+  expect(seen.at(-1)!.busy).toBe(false);
+});
+
+test('the skills of a move that is cut short still arrive', async () => {
+  const player = start();
+  const { show, seen } = open(player);
+  await pass(0);
+  const [first] = someMove(player, 3);
+  show.update(first);
+  await pass(SWAP_MS + 50);
+  const [second] = someMove(first, 1, Date.now());
+  show.update(second);
+  expect(show.get()).toMatchObject({ done: first.move, landed: null });
+  await pass(10_000);
+  const landed = [...new Set(seen.map((shown) => shown.landed))];
+  expect(landed).toEqual([null, first.move, second.move]);
 });
