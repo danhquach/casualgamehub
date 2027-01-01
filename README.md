@@ -84,7 +84,7 @@ When a test fails, its trace and screenshots are in `e2e/test-results`. In CI, d
 
 Every merge to `main` goes live once all checks pass: first the server on Render, then the client on GitHub Pages, then a browser test creates and joins a room on the live site. The client and server carry the commit they were built from. A page that does not match the server asks the player to refresh.
 
-A server deploy ends all open rooms. Players in a room see a warning with the time left, up to about 5 minutes, and can finish their match on the old server, as long as they do not reload the page or lose the connection. The time is `SHUTDOWN_SECONDS` in `render.yaml`. The free plan also stops the server after 15 minutes without players; the first visitor then waits about a minute.
+A server deploy ends all open rooms, so it waits until no match is running, 30 minutes at most. The site stays online meanwhile. A match that starts after the wait, while Render builds the new server, is still cut off: the free plan stops the old server about 10 seconds after the new one starts, without a warning to the players. The server can warn them and let them finish (`SHUTDOWN_SECONDS` in `render.yaml`), but that needs a host that gives it the time. The free plan also stops the server after 15 minutes without players; the first visitor then waits about a minute.
 
 ### Set up once
 
@@ -108,7 +108,7 @@ A server deploy ends all open rooms. Players in a room see a warning with the ti
 
 ### Roll back
 
-1. Open the CI run of the last good commit on `main` (Actions → CI) and choose **Re-run all jobs**. This deploys that commit's server and client together. GitHub allows it for 30 days after the run. Runs from before the deployment was added (#46) have no deploy jobs and cannot be used.
+1. Open the CI run of the last good commit on `main` (Actions → CI) and choose **Re-run all jobs**. This deploys that commit's server and client together. GitHub allows it for 30 days after the run. Runs from before the deployment was added (#46) have no deploy jobs and cannot be used. A rollback does not wait for running matches, but it does wait for a CI run on `main` that is still in progress, so cancel that one first.
 2. Check that the job **Check the live site** passes.
 3. Revert the bad commit with a pull request. Otherwise the next merge brings it back.
 

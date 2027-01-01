@@ -9,7 +9,8 @@ services:
     buildCommand: pnpm install --frozen-lockfile && pnpm --filter @hub/server build
     startCommand: node apps/server/dist/main.js
     healthCheckPath: /healthz
-    # On a deploy, players on the old server can finish their match. This is the longest possible.
+    # Time for players on the old server to finish their match. This is the longest possible.
+    # The free plan does not give it, so the deploy job waits for running matches first.
     maxShutdownDelaySeconds: 300
     # The deploy job in .github/workflows/ci.yml starts a deploy once every check has passed.
     # "checksPass" would wait for that job, which waits for Render.

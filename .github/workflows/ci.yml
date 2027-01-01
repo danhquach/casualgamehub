@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  # Supersede stale PR runs; on main, queue instead so every merge is checked.
+  # Supersede stale PR runs. On main, queue instead: GitHub keeps the run in progress and the newest.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -84,12 +84,35 @@ jobs:
     needs: check
     if: github.event_name == 'push' && vars.SERVER_URL != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 55
     outputs:
       artifact: ${{ steps.names.outputs.artifact }}
     env:
       SERVER_URL: ${{ vars.SERVER_URL }}
     steps:
+      # Render's free plan stops the old server about 10 seconds after the new one starts.
+      # A rollback does not wait, and neither does a server that is down.
+      - name: Wait until no match is running, 30 minutes at most
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          get() { curl -fsS --max-time 60 --retry 2 --retry-all-errors "$SERVER_URL/$1"; }
+          live=$(get healthz | jq -r .version) || true
+          order=$(gh api "repos/$GITHUB_REPOSITORY/compare/$live...$GITHUB_SHA" --jq .status) || true
+          if [ "$order" = behind ]; then
+            echo 'This is a rollback.'
+            exit 0
+          fi
+          matches=0
+          while [ "$SECONDS" -lt 1800 ]; do
+            # Without an answer, the last number counts.
+            answer=$(get metrics | jq '.matches // empty') || true
+            matches=${answer:-$matches}
+            [ "$matches" -gt 0 ] || break
+            echo "Running matches: $matches"
+            sleep 10
+          done
+          echo "Running matches at the deploy: $matches"
       - name: Start the deploy on Render
         env:
           HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
