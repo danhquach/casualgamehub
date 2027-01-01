@@ -1,6 +1,6 @@
 import type { SeatId } from '@hub/game-sdk';
 import { z } from 'zod';
-import { CELLS, type Board } from './board.ts';
+import { CELLS, type Board, type Kind } from './board.ts';
 
 /** What the rules and the screen share. The numbers are explained in docs/MATCH3_BATTLE.md. */
 
@@ -8,7 +8,27 @@ import { CELLS, type Board } from './board.ts';
 export const STEP_MS = 450;
 /** A swap may come this much early, because the clock of a screen is never exactly right. */
 export const EARLY_MS = 150;
-export const MAX_SHIELD = 30;
+/** The charge with which a skill is used. What is left over stays. */
+export const FULL_CHARGE = 10;
+export const MAX_DEFENCE = 30;
+
+/** What the skill of each element does. `pierces`: defence does not help against it. */
+export const SKILLS: Readonly<Record<Kind, Skill>> = {
+  fire: { damage: 16 },
+  metal: { damage: 12, pierces: true },
+  ice: { damage: 10, freezes: 3 },
+  earth: { defence: 12 },
+  wood: { health: 12 },
+};
+
+interface Skill {
+  damage?: number;
+  pierces?: boolean;
+  /** How many gems of the opponent it freezes. */
+  freezes?: number;
+  defence?: number;
+  health?: number;
+}
 
 const cell = z.int().min(0).max(CELLS - 1);
 
@@ -21,6 +41,19 @@ export interface Step {
   board: Board;
 }
 
+/** A skill that was used, with what it really did. */
+export interface SkillUse {
+  kind: Kind;
+  /** The health it took from the opponent, and what their defence took instead. */
+  damage: number;
+  blocked: number;
+  /** How many gems of the opponent it froze. */
+  frozen: number;
+  /** What the player got. */
+  defence: number;
+  health: number;
+}
+
 /** The last swap of a player and everything that followed from it. */
 export interface Move {
   /** Counts from 1 for each player. */
@@ -30,21 +63,17 @@ export interface Move {
   steps: Step[];
   /** Whether the player then got a new board, because there was no swap left. */
   replaced: boolean;
-  /** The health and shield it took from the opponent. */
-  damage: number;
-  blocked: number;
-  /** What the player got. */
-  health: number;
-  shield: number;
-  /** How many gems of the opponent it froze. */
-  frozen: number;
+  /** In the order in which they were used. */
+  skills: SkillUse[];
 }
 
 export interface PlayerView {
   seat: SeatId;
   health: number;
-  shield: number;
-  /** All damage they dealt, without what a shield took. */
+  defence: number;
+  /** For each element, in the order of `KINDS`. Always less than `FULL_CHARGE`. */
+  charge: readonly number[];
+  /** All damage they dealt, without what defence took. */
   damage: number;
   /** The board now, after all steps of the last move and with ice from the opponent. */
   board: Board;

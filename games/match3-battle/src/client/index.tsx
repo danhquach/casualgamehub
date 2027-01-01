@@ -1,13 +1,22 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { GameClientProps, SeatId } from '@hub/game-sdk';
 import { TimeLeft, useAct } from '@hub/game-sdk/ui';
-import { groupsOf, isFrozen, swapped, swapProblem } from '../board.ts';
-import { MAX_SHIELD, type Action, type PlayerView, type View } from '../view.ts';
+import {
+  FROZEN,
+  groupsOf,
+  isFrozen,
+  KINDS,
+  swapped,
+  swapProblem,
+  type Kind,
+} from '../board.ts';
+import { MAX_DEFENCE, SKILLS, type Action, type PlayerView, type View } from '../view.ts';
 import { Board, Gems } from './Board.tsx';
 import { Gem } from './Gem.tsx';
 import { BoardShow } from './show.ts';
+import { Charge, Effects } from './Skills.tsx';
 import './style.css';
-import { endText, iceText, moveText } from './text.ts';
+import { endText, iceText, moveText, nameOf, skillsText } from './text.ts';
 
 const withoutMovement = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -25,13 +34,14 @@ function useShow(player: PlayerView, now: () => number) {
 
 interface PlayerProps {
   player: PlayerView;
+  other: PlayerView;
   maxHealth: number;
   title: ReactNode;
 }
 
-/** The health and shield of a player. */
-function Stats({ player, maxHealth, title }: PlayerProps) {
-  const { health, shield } = player;
+/** The health, defence and skills of a player. */
+function Stats({ player, maxHealth, title }: Omit<PlayerProps, 'other'>) {
+  const { health, defence } = player;
   return (
     <div className="match3-battle-stats">
       <h3>{title}</h3>
@@ -42,11 +52,12 @@ function Stats({ player, maxHealth, title }: PlayerProps) {
         <div style={{ width: `${(health / maxHealth) * 100}%` }} />
       </div>
       <p>
-        <strong>{shield}</strong> shield
+        <strong>{defence}</strong> defence
       </p>
-      <div className="match3-battle-bar shield" aria-hidden>
-        <div style={{ width: `${(shield / MAX_SHIELD) * 100}%` }} />
+      <div className="match3-battle-bar defence" aria-hidden>
+        <div style={{ width: `${(defence / MAX_DEFENCE) * 100}%` }} />
       </div>
+      <Charge player={player} />
     </div>
   );
 }
@@ -57,12 +68,13 @@ function LastMove({ player: { move } }: { player: PlayerView }) {
 
 /** A player whose gems can only be watched. */
 function Other({ now, ...props }: PlayerProps & { now: () => number }) {
-  const { player } = props;
+  const { player, other } = props;
   const { shown } = useShow(player, now);
   return (
     <section className="match3-battle-other">
       <div className="match3-battle-board" role="img" aria-label={`Gems, ${iceText(player.board)}`}>
         <Gems shown={shown} />
+        <Effects {...{ player, other }} />
       </div>
       <Stats {...props} />
       <LastMove player={player} />
@@ -77,7 +89,7 @@ interface MineProps extends PlayerProps {
 }
 
 function Mine({ active, send, now, ...props }: MineProps) {
-  const { player } = props;
+  const { player, other } = props;
   const { board, move } = player;
   const { show, shown } = useShow(player, now);
   const { act, refusal } = useAct(send, move?.id);
@@ -106,7 +118,9 @@ function Mine({ active, send, now, ...props }: MineProps) {
     <section className="match3-battle-mine">
       <Stats {...props} />
       <LastMove player={player} />
-      <Board shown={shown} active={active} onSwap={swap} />
+      <Board shown={shown} active={active} onSwap={swap}>
+        <Effects {...{ player, other }} />
+      </Board>
       {/* A new element each time, so the same reason is read aloud again. */}
       <p role="alert">{active && reason && <span key={count}>{reason}</span>}</p>
     </section>
@@ -119,7 +133,7 @@ export default function Match3Battle(props: GameClientProps<View, Action>) {
   const me = players.find(({ seat }) => seat === mySeat) ?? null;
   const others = players.filter((player) => player !== me);
 
-  const nameOf = (seat: string) =>
+  const playerName = (seat: string) =>
     seat === mySeat ? 'You' : seats.find(({ id }) => id === seat)!.name;
   const titleOf = (seat: SeatId) => {
     const { avatar, name, status } = seats.find(({ id }) => id === seat)!;
@@ -139,14 +153,28 @@ export default function Match3Battle(props: GameClientProps<View, Action>) {
           <p>
             <strong>
               {phase === 'ready' && 'Get ready. Both play at the same time.'}
-              {phase === 'playing' && 'Make lines of three or more.'}
-              {phase === 'over' && endText(view, nameOf)}
+              {phase === 'playing' && 'Make lines to charge your skills.'}
+              {phase === 'over' && endText(view, playerName)}
             </strong>
           </p>
-          {/* The other player's moves are not read aloud, as there would be no end to it. */}
+          {/* A new element for each move, so the same text is read aloud again. */}
           <p className="match3-battle-read">
-            {me?.move && `${moveText(me.move)} The opponent has ${others[0]!.health} health.`}
+            {me?.move && (
+              <span key={me.move.id}>
+                {moveText(me.move)} The opponent has {others[0]!.health} health.
+              </span>
+            )}
           </p>
+          {/* Of other players, only the skills, as there would be no end to it. */}
+          {others.map(({ seat, move }) => (
+            <p key={seat} className="match3-battle-read">
+              {move && move.skills.length > 0 && (
+                <span key={move.id}>
+                  {playerName(seat)} used {skillsText(move.skills)}
+                </span>
+              )}
+            </p>
+          ))}
           <p className="match3-battle-read">
             {me && phase === 'playing' && `You have ${me.health} health, ${iceText(me.board)}.`}
           </p>
@@ -164,6 +192,7 @@ export default function Match3Battle(props: GameClientProps<View, Action>) {
           <Other
             key={player.seat}
             {...{ player, maxHealth, now }}
+            other={players.find((each) => each !== player)!}
             title={titleOf(player.seat)}
           />
         ))}
@@ -171,6 +200,7 @@ export default function Match3Battle(props: GameClientProps<View, Action>) {
           <Mine
             {...{ maxHealth, send, now }}
             player={me}
+            other={others[0]!}
             title={titleOf(me.seat)}
             active={active && phase === 'playing'}
           />
@@ -181,30 +211,31 @@ export default function Match3Battle(props: GameClientProps<View, Action>) {
   );
 }
 
+const HELP: Readonly<Record<Kind, string>> = {
+  fire: `${SKILLS.fire.damage} damage`,
+  metal: `${SKILLS.metal.damage} damage, and defence does not help against it`,
+  ice: `${SKILLS.ice.damage} damage, and freezes ${SKILLS.ice.freezes} gems of the opponent`,
+  earth: `${SKILLS.earth.defence} defence for you, which takes damage before your health`,
+  wood: `${SKILLS.wood.health} health for you`,
+};
+
 function Help() {
   return (
     <details>
       <summary>How to play</summary>
       <ul>
         <li>Swipe a gem, or choose it and then the one next to it. The swap has to make a line.</li>
-        <li className="row">
-          {[0, 1, 2, 3].map((gem) => (
-            <Gem key={gem} gem={gem} />
-          ))}
-          Triangle, star, diamond, hexagon: damage to the opponent
-        </li>
-        <li className="row">
-          <Gem gem={4} /> Heart: health for you
-        </li>
-        <li className="row">
-          <Gem gem={5} /> Shield: is hit before your health
-        </li>
-        <li className="row">
-          <Gem gem={6} /> Frozen: cannot be swapped until a gem next to it is cleared
-        </li>
         <li>
-          Lines of four or more are stronger and freeze gems of the opponent. New lines from falling
-          gems are a combo, and stronger, too.
+          Gems charge the skill of their element, which is used by itself when it is full. Lines of
+          four or more charge more, and so do new lines from falling gems.
+        </li>
+        {KINDS.map((kind, gem) => (
+          <li key={kind} className="row">
+            <Gem gem={gem} /> {nameOf(kind)}: {HELP[kind]}
+          </li>
+        ))}
+        <li className="row">
+          <Gem gem={FROZEN} /> Frozen: cannot be swapped until a gem next to it is cleared
         </li>
       </ul>
     </details>

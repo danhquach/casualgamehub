@@ -13,7 +13,7 @@ export const manifest = {
         { value: 150, label: '150' },
         { value: 200, label: '200' },
       ],
-      default: 100,
+      default: 150,
     },
     minutes: {
       label: 'Time limit',

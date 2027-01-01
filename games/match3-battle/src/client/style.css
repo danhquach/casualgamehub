@@ -63,6 +63,11 @@
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
   }
+
+  /* There is nothing below it. */
+  .match3-battle-other .match3-battle-move {
+    height: auto;
+  }
 }
 
 .match3-battle-stats {
@@ -109,8 +114,154 @@
   transition: width 0.3s;
 }
 
-.match3-battle-bar.shield div {
+.match3-battle-bar.defence div {
   background: var(--accent);
+}
+
+.match3-battle-charge {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+}
+
+/* Dark as the board, so the gems look the same. */
+.match3-battle-charge > div {
+  display: grid;
+  justify-items: center;
+  gap: 0.125rem;
+  padding: 0.25rem;
+  border-radius: 0.5rem;
+  background: #20232d;
+}
+
+.match3-battle-charge .match3-battle-gem {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+}
+
+.match3-battle-other .match3-battle-charge {
+  gap: 0.125rem;
+}
+
+.match3-battle-other .match3-battle-charge > div {
+  padding: 0.125rem;
+}
+
+.match3-battle-other .match3-battle-charge .match3-battle-gem {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* So both boards fit on a small phone. */
+@media (max-height: 40rem) {
+  .match3-battle-players {
+    row-gap: 0;
+  }
+
+  .match3-battle-mine {
+    gap: 0.25rem;
+  }
+
+  .match3-battle-mine .match3-battle-charge {
+    margin-top: 0;
+  }
+
+  .match3-battle-mine .match3-battle-charge > div {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding: 0.125rem;
+  }
+
+  .match3-battle-mine .match3-battle-charge .match3-battle-gem {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+}
+
+.match3-battle-charge .match3-battle-bar {
+  width: 100%;
+  height: 0.5rem;
+  border-color: #9aa0b4;
+}
+
+.match3-battle-charge .match3-battle-bar div {
+  background: #ffffff;
+}
+
+.match3-battle-charge > .used {
+  animation: match3-battle-used 1s ease-out;
+}
+
+@keyframes match3-battle-used {
+  from {
+    box-shadow: 0 0 0 4px var(--accent);
+    transform: scale(1.15);
+  }
+}
+
+/* Over the board for a moment. Taps go through to the gems. */
+.match3-battle-effects {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.match3-battle-effects > div {
+  display: grid;
+  justify-items: center;
+  gap: 0.25rem;
+  animation: match3-battle-effect 1.6s forwards;
+}
+
+.match3-battle-effects p {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.75rem 0.125rem 0.25rem;
+  border: 2px solid #ffffff;
+  border-radius: 1.5rem;
+  background: rgb(20 22 30 / 88%);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.match3-battle-effects .match3-battle-gem {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+}
+
+/* The small board only has room for the picture. */
+.match3-battle-other .match3-battle-effects p {
+  padding: 0.125rem;
+  font-size: 0;
+}
+
+@keyframes match3-battle-effect {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  15%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-1rem);
+    visibility: hidden;
+  }
 }
 
 .match3-battle-mine [role='alert'] {
@@ -176,28 +327,24 @@
   opacity: 0;
 }
 
-.match3-battle-gem.triangle span {
-  background-image: url('./art/triangle.webp');
+.match3-battle-gem.fire span {
+  background-image: url('./art/fire.webp');
 }
 
-.match3-battle-gem.star span {
-  background-image: url('./art/star.webp');
+.match3-battle-gem.metal span {
+  background-image: url('./art/metal.webp');
 }
 
-.match3-battle-gem.diamond span {
-  background-image: url('./art/diamond.webp');
+.match3-battle-gem.ice span {
+  background-image: url('./art/ice.webp');
 }
 
-.match3-battle-gem.hexagon span {
-  background-image: url('./art/hexagon.webp');
+.match3-battle-gem.earth span {
+  background-image: url('./art/earth.webp');
 }
 
-.match3-battle-gem.heart span {
-  background-image: url('./art/heart.webp');
-}
-
-.match3-battle-gem.shield span {
-  background-image: url('./art/shield.webp');
+.match3-battle-gem.wood span {
+  background-image: url('./art/wood.webp');
 }
 
 /* A block of ice around the gem. */
@@ -208,7 +355,13 @@
   padding: 14%;
 }
 
+/* The text next to the gem, not below it. */
+.match3-battle details .row {
+  flex-wrap: nowrap;
+}
+
 .match3-battle details .match3-battle-gem {
+  flex: none;
   width: 2rem;
   height: 2rem;
   padding: 0.125rem;
@@ -283,5 +436,20 @@
   .match3-battle-bar div {
     animation: none;
     transition: none;
+  }
+
+  .match3-battle-charge > .used {
+    animation: none;
+  }
+
+  /* Only there, and then gone. */
+  .match3-battle-effects > div {
+    animation-name: match3-battle-effect-still;
+  }
+
+  @keyframes match3-battle-effect-still {
+    to {
+      visibility: hidden;
+    }
   }
 }

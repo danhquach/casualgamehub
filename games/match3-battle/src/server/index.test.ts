@@ -2,10 +2,18 @@ import type { SeatId } from '@hub/game-sdk';
 import { seededRng } from '@hub/game-sdk/rng';
 import { checkGame } from '@hub/game-testkit';
 import { describe, expect, test } from 'vitest';
-import { CELLS, isFrozen, neighboursOf, SIZE, swapProblem, type Board } from '../board';
+import { CELLS, isFrozen, KINDS, neighboursOf, SIZE, swapProblem, type Board } from '../board';
 import { manifest } from '../manifest';
-import { EARLY_MS, MAX_SHIELD, STEP_MS, type Action, type PlayerView } from '../view';
-import { game, iceOf, READY_MS, strengthOf, type State } from './index';
+import {
+  EARLY_MS,
+  FULL_CHARGE,
+  MAX_DEFENCE,
+  SKILLS,
+  STEP_MS,
+  type Action,
+  type PlayerView,
+} from '../view';
+import { chargeOf, game, READY_MS, type State } from './index';
 import { freeze, MAX_STEPS } from './play';
 
 const A: SeatId = 'seat-1';
@@ -39,16 +47,23 @@ const MIDDLE = 1;
 /** A board where `LINE_SWAP` makes a line of one kind in the first row. */
 function boardFor(kind: number, count: 3 | 4 | 5): number[] {
   const board = Array.from({ length: CELLS }, (_, cell) => {
-    return (2 * Math.floor(cell / SIZE) + (cell % SIZE)) % 6;
+    return (2 * Math.floor(cell / SIZE) + (cell % SIZE)) % KINDS.length;
   });
   board.fill(kind, 0, count);
   // The gem after the line is another one, and the one in the middle comes from below.
-  board[count] = (kind + 2) % 6;
-  board[MIDDLE] = (kind + 1) % 6;
+  board[count] = (kind + 2) % KINDS.length;
+  board[MIDDLE] = (kind + 1) % KINDS.length;
   board[MIDDLE + SIZE] = kind;
   return board;
 }
 const LINE_SWAP = swap(MIDDLE, MIDDLE + SIZE);
+const FIRE = 0;
+const METAL = 1;
+const ICE = 2;
+const EARTH = 3;
+const WOOD = 4;
+/** Every skill is used with the next line. */
+const READY = KINDS.map(() => FULL_CHARGE - 1);
 
 const withPlayers = (state: State, a: Partial<PlayerView>, b: Partial<PlayerView> = {}): State => ({
   ...state,
@@ -72,16 +87,24 @@ test('keeps to the contract', () => {
 });
 
 test('the numbers are the ones in docs/MATCH3_BATTLE.md', () => {
-  const numbers = { STEP_MS, READY_MS, EARLY_MS, MAX_STEPS, MAX_SHIELD };
+  const numbers = { STEP_MS, READY_MS, EARLY_MS, MAX_STEPS, FULL_CHARGE, MAX_DEFENCE };
   expect(numbers).toEqual({
     STEP_MS: 450,
     READY_MS: 3000,
     EARLY_MS: 150,
     MAX_STEPS: 12,
-    MAX_SHIELD: 30,
+    FULL_CHARGE: 10,
+    MAX_DEFENCE: 30,
+  });
+  expect(SKILLS).toEqual({
+    fire: { damage: 16 },
+    metal: { damage: 12, pierces: true },
+    ice: { damage: 10, freezes: 3 },
+    earth: { defence: 12 },
+    wood: { health: 12 },
   });
   const { health, minutes } = manifest.settings;
-  expect([health.default, minutes.default]).toEqual([100, 3]);
+  expect([health.default, minutes.default]).toEqual([150, 3]);
   expect(health.options.map(({ value }) => value)).toEqual([100, 150, 200]);
   expect(minutes.options.map(({ value }) => value)).toEqual([2, 3, 5]);
 });
@@ -141,8 +164,8 @@ describe('time', () => {
     [{ health: 51 }, { health: 50, damage: 99 }, A, 'time'],
     [{ health: 50 }, { health: 51 }, B, 'time'],
     [{ damage: 8 }, { damage: 9 }, B, 'damage'],
-    [{ damage: 9, shield: 0 }, { damage: 8, shield: 30 }, A, 'damage'],
-    [{ damage: 9, shield: 0 }, { damage: 9, shield: 30 }, null, 'draw'],
+    [{ damage: 9, defence: 0 }, { damage: 8, defence: 30 }, A, 'damage'],
+    [{ damage: 9, defence: 0 }, { damage: 9, defence: 30 }, null, 'draw'],
   ] as const)('at the end, %j against %j', (a, b, winner, end) => {
     const over = game.onDeadline(ctx(END), withPlayers(start(), a, b), 'playing');
     expect(over).toMatchObject({ phase: 'over', winner, end });
@@ -153,67 +176,120 @@ describe('time', () => {
   });
 });
 
-describe('strength', () => {
-  test('goes up with the group and the step', () => {
-    expect([3, 4, 5, 6, 9].map((gems) => strengthOf(gems, 0))).toEqual([3, 6, 10, 13, 22]);
-    expect([0, 1, 2, 3, 4, 11].map((step) => strengthOf(3, step))).toEqual([3, 5, 7, 9, 9, 9]);
-    expect([3, 4, 5, 6].map(iceOf)).toEqual([0, 2, 4, 4]);
+describe('skills', () => {
+  test('bigger lines and later steps charge more', () => {
+    expect([3, 4, 5, 6, 9].map((gems) => chargeOf(gems, 0))).toEqual([3, 5, 8, 11, 20]);
+    expect([0, 1, 2, 3, 4, 11].map((step) => chargeOf(3, step))).toEqual([3, 4, 5, 6, 6, 6]);
   });
 
   /** Only moves with a single step, so the numbers are known. */
-  function oneStep(kind: number, count: 3 | 4 | 5, a: Partial<PlayerView>, b = {}): State {
-    const state = withPlayers(start(), { ...a, board: boardFor(kind, count) }, b);
+  function oneStep(kind: number, count: 3 | 4 | 5, a: Partial<PlayerView> = {}, b = {}): State {
+    return singleStep(withPlayers(start(), { ...a, board: boardFor(kind, count) }, b));
+  }
+  function singleStep(state: State): State {
     for (let seed = 0; ; seed++) {
       const result = game.applyAction(ctx(READY_MS, `${seed}`), state, A, LINE_SWAP);
       if (!result.ok) throw new Error(result.reason);
       if (result.state.players[0].move!.steps.length === 1) return result.state;
     }
   }
+  const NOTHING = { damage: 0, blocked: 0, frozen: 0, defence: 0, health: 0 };
 
-  test.each([0, 1, 2, 3])('gems of kind %i hurt the opponent', (kind) => {
-    const [me, other] = oneStep(kind, 3, {}).players;
-    expect(me).toMatchObject({ health: 150, shield: 0, damage: 3 });
-    const expected = { id: 1, damage: 3, blocked: 0, health: 0, shield: 0, frozen: 0 };
-    expect(me.move).toMatchObject(expected);
-    expect(other).toMatchObject({ health: 147, damage: 0, move: null });
+  test.each(KINDS.map((_, kind) => kind))('a line of kind %i only charges its skill', (kind) => {
+    const before = start().players[1];
+    const [me, other] = oneStep(kind, 4).players;
+    expect(me).toMatchObject({ health: 150, defence: 0, damage: 0, move: { skills: [] } });
+    expect(me.charge).toEqual(KINDS.map((_, i) => (i === kind ? 5 : 0)));
+    expect(other).toEqual(before);
   });
 
-  test('the shield is hit first and does not count as damage', () => {
-    const [me, other] = oneStep(0, 5, {}, { shield: 4 }).players;
-    expect(other).toMatchObject({ health: 144, shield: 0 });
-    expect(me).toMatchObject({ damage: 6, move: { damage: 6, blocked: 4, frozen: 4 } });
-    expect(other.board.filter(isFrozen)).toHaveLength(4);
-    expect(oneStep(0, 3, {}, { shield: 4 }).players[1]).toMatchObject({ health: 150, shield: 1 });
+  test('a full skill is used by itself, and the rest of the charge stays', () => {
+    const [me, other] = oneStep(FIRE, 5, { charge: [7, 9, 9, 9, 9] }).players;
+    expect(me.charge).toEqual([5, 9, 9, 9, 9]);
+    expect(me.move!.skills).toEqual([{ ...NOTHING, kind: 'fire', damage: 16 }]);
+    expect(me.damage).toBe(16);
+    expect(other.health).toBe(134);
+    expect(oneStep(FIRE, 3, { charge: [7, 0, 0, 0, 0] }).players[0].charge[FIRE]).toBe(0);
+    expect(oneStep(FIRE, 3, { charge: [6, 0, 0, 0, 0] }).players[0].charge[FIRE]).toBe(9);
   });
 
-  test('only gems that could be frozen are counted', () => {
+  test('defence takes damage first, but not from metal', () => {
+    const fire = oneStep(FIRE, 3, { charge: READY }, { defence: 4 }).players;
+    expect(fire[1]).toMatchObject({ health: 138, defence: 0 });
+    expect(fire[0].damage).toBe(12);
+    expect(fire[0].move!.skills).toEqual([{ ...NOTHING, kind: 'fire', damage: 12, blocked: 4 }]);
+    const blocked = oneStep(FIRE, 3, { charge: READY }, { defence: 30 }).players;
+    expect(blocked[1]).toMatchObject({ health: 150, defence: 14 });
+    const metal = oneStep(METAL, 3, { charge: READY }, { defence: 30 }).players;
+    expect(metal[1]).toMatchObject({ health: 138, defence: 30 });
+    expect(metal[0].move!.skills).toEqual([{ ...NOTHING, kind: 'metal', damage: 12 }]);
+  });
+
+  test('the ice skill freezes gems, and counts only those that were not frozen', () => {
+    const [me, other] = oneStep(ICE, 3, { charge: READY }).players;
+    expect(me.move!.skills).toEqual([{ ...NOTHING, kind: 'ice', damage: 10, frozen: 3 }]);
+    expect(other.board.filter(isFrozen)).toHaveLength(3);
     const board = freeze(start().players[1].board, CELLS, seededRng('ice'));
-    const [me, other] = oneStep(0, 5, {}, { board }).players;
-    expect(me.move!.frozen).toBe(0);
-    expect(other.board).toEqual(board);
+    const full = oneStep(ICE, 3, { charge: READY }, { board }).players;
+    expect(full[0].move!.skills[0]!.frozen).toBe(0);
+    expect(full[1].board).toEqual(board);
   });
 
-  test('hearts and shields have a limit', () => {
-    expect(oneStep(4, 4, { health: 100 }).players[0]).toMatchObject({ health: 106 });
-    const full = oneStep(4, 4, { health: 148 }).players;
-    expect(full[0]).toMatchObject({ health: 150, move: { health: 2, damage: 0, frozen: 2 } });
-    expect(full[1].board.filter(isFrozen)).toHaveLength(2);
-    expect(oneStep(5, 4, { shield: 5 }).players[0]).toMatchObject({ shield: 11 });
-    expect(oneStep(5, 4, { shield: 28 }).players[0]).toMatchObject({ shield: MAX_SHIELD });
+  test('earth and wood are for the player, up to a limit', () => {
+    const earth = (defence: number) => oneStep(EARTH, 3, { charge: READY, defence }).players;
+    expect(earth(5)[0]).toMatchObject({ defence: 17, health: 150 });
+    expect(earth(28)[0].defence).toBe(MAX_DEFENCE);
+    expect(earth(28)[0].move!.skills).toEqual([{ ...NOTHING, kind: 'earth', defence: 2 }]);
+    expect(earth(5)[1]).toEqual(start().players[1]);
+    const wood = (health: number) => oneStep(WOOD, 3, { charge: READY, health }).players[0];
+    expect(wood(100)).toMatchObject({ health: 112, defence: 0 });
+    expect(wood(148).health).toBe(150);
+    expect(wood(148).move!.skills).toEqual([{ ...NOTHING, kind: 'wood', health: 2 }]);
+  });
+
+  /** The same swap also makes a line of fire, below the one of wood. */
+  function bothLines(a: Partial<PlayerView>, b: Partial<PlayerView> = {}) {
+    const board = boardFor(WOOD, 3);
+    for (const cell of [MIDDLE, SIZE, SIZE + 2]) board[cell] = FIRE;
+    board[SIZE + 3] = ICE;
+    return singleStep(withPlayers(start(), { ...a, board }, b));
+  }
+  const kindsUsed = ({ players }: State) => players[0].move!.skills.map(({ kind }) => kind);
+
+  test('skills that are full at the same time are used in the order of the elements', () => {
+    const state = bothLines({ charge: READY, health: 100 });
+    expect(kindsUsed(state)).toEqual(['fire', 'wood']);
+    expect(state.players[0]).toMatchObject({ health: 112, charge: [2, 9, 9, 9, 2] });
+    expect(state.players[1].health).toBe(134);
+  });
+
+  test('a skill is used twice with enough charge', () => {
+    // As after a long combo.
+    const state = oneStep(FIRE, 3, { charge: [18, 0, 0, 0, 0] });
+    expect(kindsUsed(state)).toEqual(['fire', 'fire']);
+    expect(state.players[0].charge[FIRE]).toBe(1);
+    expect(state.players[1].health).toBe(118);
+  });
+
+  test('after the last hit, no other skill is used', () => {
+    const state = bothLines({ charge: READY, health: 100 }, { health: 16 });
+    expect(kindsUsed(state)).toEqual(['fire']);
+    expect(state).toMatchObject({ phase: 'over', winner: A });
+    expect(state.players[0].health).toBe(100);
   });
 
   test('who has no health left loses at once', () => {
-    const over = oneStep(0, 3, {}, { health: 2 });
+    const over = oneStep(FIRE, 3, { charge: READY }, { health: 16 });
     expect(over).toMatchObject({ phase: 'over', winner: A, end: 'health' });
     expect(over.players[1].health).toBe(0);
-    expect(over.players[0].damage).toBe(2);
-    expect(oneStep(0, 3, {}, { health: 4 }).phase).toBe('playing');
+    expect(over.players[0].damage).toBe(16);
+    expect(oneStep(FIRE, 3, { charge: READY }, { health: 17 }).phase).toBe('playing');
   });
 });
 
 describe('both at the same time', () => {
   test('the first action that arrives counts completely, then the other one', () => {
-    const weak = { health: 1, board: boardFor(0, 3) };
+    const weak = { health: 1, board: boardFor(FIRE, 3), charge: READY };
     const state = withPlayers(start(), weak, weak);
     for (const [first, second] of [[A, B], [B, A]] as const) {
       const over = act(state, first, LINE_SWAP);
@@ -223,7 +299,7 @@ describe('both at the same time', () => {
   });
 
   test('ice that arrives first makes a swap impossible', () => {
-    const state = withPlayers(start(), { board: boardFor(0, 5) });
+    const state = withPlayers(start(), { board: boardFor(ICE, 3), charge: READY });
     for (let seed = 0; ; seed++) {
       const result = game.applyAction(ctx(READY_MS, `${seed}`), state, A, LINE_SWAP);
       if (!result.ok) throw new Error(result.reason);
@@ -242,7 +318,7 @@ describe('both at the same time', () => {
     while (state.phase === 'playing') {
       const [me, other] = state.players;
       const next = act(state, A, swapsOf(me.board)[0]!, me.readyAt);
-      const kinds = (board: Board) => board.map((gem) => gem % 6);
+      const kinds = (board: Board) => board.map((gem) => gem % KINDS.length);
       expect(kinds(next.players[1].board)).toEqual(kinds(other.board));
       expect(next.players[1].move).toBe(other.move);
       state = next;

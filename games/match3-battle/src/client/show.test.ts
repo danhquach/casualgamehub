@@ -11,14 +11,14 @@ afterEach(() => void vi.useRealTimers());
 const rng = seededRng('show');
 const start = (): PlayerView => {
   const board = newBoard(rng);
-  return { seat: 'seat-1', health: 1, shield: 0, damage: 0, board, readyAt: 0, move: null };
+  const numbers = { health: 1, defence: 0, charge: [0, 0, 0, 0, 0], damage: 0 };
+  return { seat: 'seat-1', ...numbers, board, readyAt: 0, move: null };
 };
 
 /** The player after a move that the server got at this time. */
 function moved(player: PlayerView, from: number, to: number, at: number): PlayerView {
   const { steps, board, replaced } = playSwap(player.board, from, to, rng);
-  const effect = { damage: 0, blocked: 0, health: 0, shield: 0, frozen: 0 };
-  const move: Move = { id: (player.move?.id ?? 0) + 1, from, to, steps, replaced, ...effect };
+  const move: Move = { id: (player.move?.id ?? 0) + 1, from, to, steps, replaced, skills: [] };
   return { ...player, board, move, readyAt: at + steps.length * STEP_MS };
 }
 
