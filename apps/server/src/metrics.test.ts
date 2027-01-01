@@ -177,6 +177,7 @@ test('reports are limited per connection and per address', async () => {
       perAddress: 100,
       connects: many,
       rooms: many,
+      passwords: many,
       reports: { burst: 3, perSecond: 0 },
     },
   });

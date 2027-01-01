@@ -252,6 +252,7 @@ describe('limits per address', () => {
     perAddress: 100,
     connects: NO_LIMIT,
     rooms: NO_LIMIT,
+    passwords: NO_LIMIT,
     reports: NO_LIMIT,
   };
   const from = (url: string, address: string) =>
@@ -307,6 +308,32 @@ describe('limits per address', () => {
       'room_not_found',
       'rate_limited',
     ]);
+  });
+
+  test('a password cannot be guessed quickly, also not over several connections', async () => {
+    const { url } = await startServer({
+      addressLimits: { ...LIMITS, passwords: { burst: 3, perSecond: 0.001 } },
+    });
+    const host = open(url);
+    await hello(host, null);
+    const created = await host.emitWithAck('createRoom', { password: 'right' });
+    const { code } = (created as { data: { code: string } }).data;
+    const guess = async (password?: string) => {
+      const client = open(url);
+      await hello(client, null);
+      const ack = await client.emitWithAck('joinRoom', { code, password });
+      client.disconnect();
+      return ack.ok || ack.error.code;
+    };
+    expect([await guess('a'), await guess('b')]).toEqual(['wrong_password', 'wrong_password']);
+    // Also the right one, so the answer says nothing.
+    expect(await guess('right')).toBe('rate_limited');
+    expect(await guess()).toBe('password_needed');
+    // Setting one takes time, too. Removing it does not.
+    const set = async (password: string | null) =>
+      (await host.emitWithAck('setPassword', { password })).ok;
+    expect([await set('new'), await set(null)]).toEqual([false, true]);
+    expect(await guess()).toBe(true);
   });
 
   test('can be off', async () => {

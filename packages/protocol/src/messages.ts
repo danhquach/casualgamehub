@@ -2,7 +2,13 @@ import { z } from 'zod';
 import { chosenGameSchema, matchSchema } from './game.ts';
 import { nameSchema } from './name.ts';
 import { playerSchema, tokenSchema } from './player.ts';
-import { openRoomSchema, roomCodeSchema, roomSchema, MAX_OPEN_ROOMS } from './room.ts';
+import {
+  MAX_OPEN_ROOMS,
+  openRoomSchema,
+  roomCodeSchema,
+  roomPasswordSchema,
+  roomSchema,
+} from './room.ts';
 
 /** Of an error with its stack. */
 export const MAX_REPORT_LENGTH = 2000;
@@ -27,7 +33,10 @@ export const clientMessages = {
   },
   /** Makes a room and joins it. Without a game, the host chooses one in the room. */
   createRoom: {
-    data: z.strictObject({ game: chosenGameSchema.optional() }),
+    data: z.strictObject({
+      game: chosenGameSchema.optional(),
+      password: roomPasswordSchema.optional(),
+    }),
     reply: z.strictObject({ code: roomCodeSchema }),
   },
   /** Asks for the open rooms of a game, now and on every change, or for none. */
@@ -35,12 +44,23 @@ export const clientMessages = {
     data: z.strictObject({ gameId: chosenGameSchema.shape.id.nullable() }),
     reply: z.strictObject({}),
   },
-  /** Joins a room, leaving the one the player was in. */
-  joinRoom: { data: z.strictObject({ code: roomCodeSchema }), reply: z.strictObject({}) },
+  /**
+   * Joins a room, leaving the one the player was in. Only who has no place in the room needs its
+   * password.
+   */
+  joinRoom: {
+    data: z.strictObject({ code: roomCodeSchema, password: roomPasswordSchema.optional() }),
+    reply: z.strictObject({}),
+  },
   leaveRoom: { data: z.strictObject({}), reply: z.strictObject({}) },
   /** Host only. Removes a player for good: they cannot join this room again. */
   kickPlayer: {
     data: z.strictObject({ playerId: playerSchema.shape.playerId }),
+    reply: z.strictObject({}),
+  },
+  /** Host only. For players who join from now on; null for no password. */
+  setPassword: {
+    data: z.strictObject({ password: roomPasswordSchema.nullable() }),
     reply: z.strictObject({}),
   },
   /** Host only, and not during a match. Also closes the results of the last match. */
@@ -79,6 +99,8 @@ export const errorSchema = z.strictObject({
     'no_player',
     'room_not_found',
     'room_full',
+    'password_needed',
+    'wrong_password',
     'not_host',
     'kicked',
     'player_count',

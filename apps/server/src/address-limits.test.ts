@@ -6,6 +6,7 @@ const LIMITS = {
   perAddress: 3,
   connects: { burst: 4, perSecond: 1 },
   rooms: { burst: 2, perSecond: 1 },
+  passwords: { burst: 2, perSecond: 0.1 },
   reports: { burst: 1, perSecond: 0.01 },
 };
 
@@ -61,6 +62,22 @@ test('limits rooms per address, across connections', () => {
   limits.connect('a');
   expect(limits.takeRoom('a')).toBe(false);
   expect(limits.takeRoom('b')).toBe(true);
+});
+
+test('limits passwords per address, across connections, and does not forget them early', () => {
+  const { limits, wait } = setup();
+  const tries = (count: number) => {
+    limits.connect('a');
+    const allowed = Array.from({ length: count }, () => limits.takePassword('a'));
+    limits.disconnect('a');
+    return allowed;
+  };
+  expect(tries(3)).toEqual([true, true, false]);
+  wait(5);
+  expect(tries(1)).toEqual([false]);
+  wait(5);
+  expect(tries(2)).toEqual([true, false]);
+  expect(limits.takePassword('b')).toBe(true);
 });
 
 test('limits reports of errors per address, across connections', () => {

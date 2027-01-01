@@ -29,8 +29,9 @@ export function App() {
   useEffect(() => hub.current?.goTo(code), [code]);
   useEffect(() => hub.current?.watchRooms(game?.id ?? null), [game]);
 
-  async function createRoom(game: GameManifest) {
-    const created = await hub.current?.createRoom({ id: game.id, config: defaultConfig(game) });
+  async function createRoom(game: GameManifest, password?: string) {
+    const chosen = { id: game.id, config: defaultConfig(game) };
+    const created = await hub.current?.createRoom(chosen, password);
     if (created) openRoom(created);
   }
 
@@ -97,7 +98,7 @@ export function App() {
                 game={game}
                 rooms={state.openRooms}
                 problem={state.problem}
-                onCreate={() => void createRoom(game)}
+                onCreate={(password) => void createRoom(game, password)}
               />
             ) : (
               <Home />

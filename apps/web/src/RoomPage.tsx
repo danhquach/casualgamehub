@@ -6,6 +6,7 @@ import type { Hub, MatchView } from './hub';
 import { MatchCard } from './MatchCard';
 import { PlayerBadge } from './PlayerBadge';
 import { Problem } from './Problem';
+import { EnterPassword, PasswordSetting } from './RoomPassword';
 import { openGame, openHome, roomLink } from './room-route';
 import { Title } from './Title';
 
@@ -18,7 +19,17 @@ interface Props {
   /** False while the connection is down. */
   online: boolean;
   onRetry: () => void;
-  hub: Pick<Hub, 'kick' | 'chooseGame' | 'startMatch' | 'setWatching' | 'act' | 'now'>;
+  hub: Pick<
+    Hub,
+    | 'kick'
+    | 'enterPassword'
+    | 'setPassword'
+    | 'chooseGame'
+    | 'startMatch'
+    | 'setWatching'
+    | 'act'
+    | 'now'
+  >;
 }
 
 export function RoomPage({ me, room, view, problem, online, onRetry, hub }: Props) {
@@ -34,6 +45,9 @@ export function RoomPage({ me, room, view, problem, online, onRetry, hub }: Prop
   }
 
   // The keys make each screen a new one, whose title takes the focus.
+  if (problem === 'password_needed') {
+    return <EnterPassword key="password" onEnter={hub.enterPassword} />;
+  }
   if (problem) {
     return (
       <section key="problem" className="card">
@@ -74,6 +88,7 @@ export function RoomPage({ me, room, view, problem, online, onRetry, hub }: Prop
       <section key="room" className="card">
         <Title>Room {room.code}</Title>
         <CopyLink link={roomLink(room.code)} />
+        <PasswordSetting {...{ isHost }} locked={room.locked} onSet={hub.setPassword} />
         {/* The role is for Safari, which drops it from a list without bullets. */}
         <ul className="players" role="list" aria-label="Players" ref={list} tabIndex={-1}>
           {players.map((player) => (

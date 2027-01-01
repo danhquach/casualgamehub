@@ -30,6 +30,8 @@ const other: RoomPlayer = {
 const yes = () => Promise.resolve(true);
 const hub = {
   kick: yes,
+  enterPassword: () => Promise.resolve(null),
+  setPassword: yes,
   chooseGame: yes,
   startMatch: yes,
   setWatching: yes,
@@ -37,11 +39,16 @@ const hub = {
   now: () => 0,
 };
 
-const render = (problem: ErrorCode | null, players = [me], hostId = me.playerId) =>
+const render = (
+  problem: ErrorCode | null,
+  players = [me],
+  hostId = me.playerId,
+  locked = false,
+) =>
   renderToStaticMarkup(
     <RoomPage
       me={me}
-      room={{ code: 'BCDFGH', hostId, players, game: null, match: null }}
+      room={{ code: 'BCDFGH', hostId, locked, players, game: null, match: null }}
       view={null}
       problem={problem}
       online
@@ -60,6 +67,24 @@ test.each<[ErrorCode, string]>([
   const html = render(problem);
   expect(html).toContain(message);
   expect(html).not.toContain('BCDFGH');
+});
+
+test('someone without the password is asked for it, and sees nothing of the room', () => {
+  const html = render('password_needed', [me, other]);
+  expect(html).toContain('This room has a password');
+  expect(html).not.toContain('BCDFGH');
+  expect(html).not.toContain('Calm Fox');
+});
+
+test('everyone sees that a room has a password, and only the host can change it', () => {
+  expect(render(null)).toContain('Everyone can join this room.');
+  expect(render(null)).toContain('Set a password');
+  const asHost = render(null, [me, other], me.playerId, true);
+  expect(asHost).toContain('Change password');
+  expect(asHost).toContain('Remove password');
+  const asGuest = render(null, [me, other], other.playerId, true);
+  expect(asGuest).toContain('New players need the password.');
+  expect(asGuest).not.toMatch(/(Set|Change|Remove) (a )?password/);
 });
 
 test('players without a connection are marked', () => {

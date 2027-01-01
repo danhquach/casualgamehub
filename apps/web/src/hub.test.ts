@@ -13,6 +13,7 @@ const me: Player = {
 const room = (code: string): Room => ({
   code,
   hostId: me.playerId,
+  locked: false,
   players: [{ ...me, online: true, watching: false }],
   game: null,
   match: null,
@@ -276,6 +277,68 @@ test('going to the room again tries again only after a problem', async () => {
   expect(socket.requests).toEqual([]);
 });
 
+test('a password is sent once, and never kept', async () => {
+  const { hub, last } = await start();
+  expect(await hub.enterPassword('x')).toBe('internal');
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', error('password_needed'));
+  expect(last()).toMatchObject({ problem: 'password_needed' });
+
+  const wrong = hub.enterPassword('wrong');
+  expect(socket.requests[0]!.data).toEqual({ code: 'BCDFGH', password: 'wrong' });
+  await answer('joinRoom', error('wrong_password'));
+  expect(await wrong).toBe('wrong_password');
+  // The page goes on asking.
+  expect(last()).toMatchObject({ problem: 'password_needed' });
+
+  const right = hub.enterPassword('right');
+  await answer('joinRoom', ok());
+  expect(await right).toBeNull();
+  expect(last()).toMatchObject({ problem: null });
+
+  socket.drop();
+  socket.connect();
+  await sayHello();
+  expect(socket.requests.map(({ data }) => data)).toEqual([{ code: 'BCDFGH' }]);
+});
+
+test('a new connection does not stop a player who types the password', async () => {
+  const { hub, last } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', error('password_needed'));
+  const reconnect = async () => {
+    socket.drop();
+    socket.connect();
+    await sayHello();
+    expect(last()).toMatchObject({ status: 'online', problem: 'password_needed' });
+  };
+  await reconnect();
+  await answer('joinRoom', error('password_needed'));
+  expect(last()).toMatchObject({ problem: 'password_needed' });
+  // The host has removed the password meanwhile.
+  await reconnect();
+  await answer('joinRoom', ok());
+  expect(last()).toMatchObject({ problem: null });
+});
+
+test('a room that is gone is not asked for its password again', async () => {
+  const { hub, last } = await start();
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', error('password_needed'));
+  const gone = hub.enterPassword('x');
+  await answer('joinRoom', error('room_not_found'));
+  await gone;
+  expect(last()).toMatchObject({ problem: 'room_not_found' });
+
+  hub.goTo('BCDFGH');
+  await answer('joinRoom', error('password_needed'));
+  const late = hub.enterPassword('x');
+  hub.goTo(null);
+  socket.requests.find(({ name }) => name === 'joinRoom')!.answer(error('room_full'));
+  await late;
+  expect(last()).toMatchObject({ problem: null });
+});
+
 test('a created room is joined already', async () => {
   const { hub, last } = await start();
   const created = hub.createRoom(poker);
@@ -291,7 +354,7 @@ test('a created room is joined already', async () => {
 
 test('the rooms of a game are asked for again on a new connection, and never mixed up', async () => {
   const { hub, last } = await start();
-  const rooms = [{ code: 'BCDFGH', host: 'Calm Fox', players: 1, playing: false }];
+  const rooms = [{ code: 'BCDFGH', host: 'Calm Fox', players: 1, playing: false, locked: true }];
   hub.watchRooms('poker');
   hub.watchRooms('poker');
   await answer('watchRooms', ok());
@@ -521,6 +584,7 @@ describe('in a match', () => {
 test('says whether the server accepted what the host or player chose', async () => {
   const { hub } = await start();
   const requests = [
+    ['setPassword', () => hub.setPassword('secret')],
     ['chooseGame', () => hub.chooseGame(null)],
     ['startMatch', () => hub.startMatch()],
     ['setWatching', () => hub.setWatching(true)],

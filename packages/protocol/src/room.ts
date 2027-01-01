@@ -26,6 +26,20 @@ export const roomCodeSchema = z
   .regex(new RegExp(`^[${ROOM_CODE_ALPHABET}]{${ROOM_CODE_LENGTH}}$`, 'i'))
   .toUpperCase();
 
+/** What fits in the field. */
+export const MAX_PASSWORD_LENGTH = 50;
+
+/**
+ * What a player types as the password of a room. Spaces around it are easily added on a phone,
+ * and copied text can have invisible characters, so neither counts.
+ */
+export const roomPasswordSchema = z
+  .string()
+  // Normalizing can make it up to three times as long.
+  .max(3 * MAX_PASSWORD_LENGTH)
+  .transform((typed) => typed.replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, ''))
+  .pipe(z.string().normalize('NFC').trim().min(1));
+
 /** What everyone in a room may know about it. */
 export const roomSchema = z.strictObject({
   code: roomCodeSchema,
@@ -33,6 +47,8 @@ export const roomSchema = z.strictObject({
   hostId: playerSchema.shape.playerId,
   /** Longest in the room first. */
   players: z.array(roomPlayerSchema).max(MAX_ROOM_PLAYERS),
+  /** Whether new players have to know a password. */
+  locked: z.boolean(),
   /** For the next match. */
   game: chosenGameSchema.nullable(),
   /** The match being played, or the last one until the host chooses a game again. */
@@ -51,6 +67,8 @@ export const openRoomSchema = z.strictObject({
   players: z.int().min(1).max(MAX_ROOM_PLAYERS),
   /** Whether a match is being played, so who joins can only watch it. */
   playing: z.boolean(),
+  /** Whether it has a password. */
+  locked: z.boolean(),
 });
 
 export type OpenRoom = z.infer<typeof openRoomSchema>;

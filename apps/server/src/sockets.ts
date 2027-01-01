@@ -117,6 +117,13 @@ function createHandlers(
     if (!allowed) throw new HubError('rate_limited');
   }
 
+  /** For every message with a password: so it cannot be guessed, and hashing takes time. */
+  function limitPasswords(socket: HubSocket) {
+    if (!(addresses?.takePassword(socket.data.address) ?? true)) {
+      throw new HubError('rate_limited');
+    }
+  }
+
   function limitSetup(socket: HubSocket) {
     if (!setupLimiter(socket).take()) throw new HubError('rate_limited');
   }
@@ -129,10 +136,11 @@ function createHandlers(
       rooms.update(me);
       return { me };
     },
-    createRoom: (socket, { game }) => {
+    createRoom: (socket, { game, password }) => {
       const player = identities.playerOf(socket);
       limitRooms(socket);
-      return { code: rooms.create(socket, player, game) };
+      if (password !== undefined) limitPasswords(socket);
+      return { code: rooms.create(socket, player, game, password) };
     },
     watchRooms: (socket, { gameId }) => {
       // Looking away always works, and costs nothing.
@@ -141,10 +149,11 @@ function createHandlers(
       rooms.watchRooms(socket, gameId);
       return {};
     },
-    joinRoom: (socket, { code }) => {
+    joinRoom: (socket, { code, password }) => {
       const player = identities.playerOf(socket);
       limitRooms(socket);
-      rooms.join(socket, player, code);
+      if (password !== undefined) limitPasswords(socket);
+      rooms.join(socket, player, code, password);
       return {};
     },
     leaveRoom: (socket) => {
@@ -153,6 +162,13 @@ function createHandlers(
     },
     kickPlayer: (socket, { playerId }) => {
       rooms.kick(identities.playerOf(socket), playerId);
+      return {};
+    },
+    setPassword: (socket, { password }) => {
+      limitSetup(socket);
+      const player = identities.playerOf(socket);
+      if (password !== null) limitPasswords(socket);
+      rooms.setPassword(player, password);
       return {};
     },
     chooseGame: (socket, { game }) => {
@@ -203,6 +219,8 @@ const errorText: Record<ErrorCode, string> = {
   no_player: 'Say hello first',
   room_not_found: 'No such room',
   room_full: 'The room is full',
+  password_needed: 'The room has a password',
+  wrong_password: 'Not the password of the room',
   not_host: 'Only the host can do this',
   kicked: 'The host removed this player from the room',
   player_count: 'The game is not for this many players',

@@ -68,7 +68,11 @@ export interface Hub {
   /** Changes the player's name. False if that failed. */
   rename(name: string): Promise<boolean>;
   /** Makes a room, joins it and gives its code, or null if that failed. */
-  createRoom(game: ChosenGame): Promise<string | null>;
+  createRoom(game: ChosenGame, password?: string): Promise<string | null>;
+  /** Joins the room that needs it. Gives what is wrong, or null. */
+  enterPassword(password: string): Promise<ErrorCode | null>;
+  /** For players who join from now on. Null for none. Host only. False if that failed. */
+  setPassword(password: string | null): Promise<boolean>;
   /** Keeps `openRooms` up to date for this game, or for none. */
   watchRooms(gameId: string | null): void;
   /** Removes a player from the room for good. Host only. False if that failed. */
@@ -168,7 +172,10 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     // Shown until the server sends the room again.
     const { room, view, openRooms } =
       'room' in state ? state : { room: null, view: null, openRooms: null };
-    set({ status: 'online', me, room, view, openRooms, problem: null, closesAt });
+    // So the page goes on asking, with what the player has typed.
+    const asks = 'problem' in state && state.problem === 'password_needed';
+    const problem = asks ? 'password_needed' : null;
+    set({ status: 'online', me, room, view, openRooms, problem, closesAt });
     if (leaving) leave();
     if (wanted !== null) void join(wanted);
     if (watchedGame !== null) void watchRooms();
@@ -194,6 +201,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       const parsed = roomCodeSchema.safeParse(code);
       if (!parsed.success) throw new RequestError('room_not_found');
       await request('joinRoom', { code: parsed.data });
+      if (move === moves) update({ problem: null });
     } catch (error) {
       if (move === moves) fail(error);
     }
@@ -310,13 +318,31 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       }
     },
     now: () => Date.now() + clockAhead,
-    async createRoom(game) {
+    setPassword: (password) =>
+      attempt(async () => void (await request('setPassword', { password }))),
+    async enterPassword(password) {
+      const move = moves;
+      if (wanted === null || state.status !== 'online') return 'internal';
+      try {
+        await request('joinRoom', { code: wanted, password });
+        if (move === moves) update({ problem: null });
+        return null;
+      } catch (error) {
+        const code = error instanceof RequestError ? error.code : 'internal';
+        // For anything else, such as a room that is gone, another password does not help.
+        if (!['wrong_password', 'rate_limited', 'internal'].includes(code) && move === moves) {
+          update({ problem: code });
+        }
+        return code;
+      }
+    },
+    async createRoom(game, password) {
       if (creating || state.status !== 'online') return null;
       creating = true;
       const move = moves;
       update({ problem: null });
       try {
-        const { code } = await request('createRoom', { game });
+        const { code } = await request('createRoom', { game, password });
         // The player went somewhere else meanwhile, and the server followed.
         if (move !== moves) return null;
         wanted = code;
