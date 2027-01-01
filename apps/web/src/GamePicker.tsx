@@ -3,6 +3,7 @@ import { defaultConfig, type GameManifest } from '@hub/game-sdk';
 import type { ChosenGame, RoomPlayer } from '@hub/protocol';
 import { games } from '@hub/registry';
 import { describeSettings, startProblem } from './game-setup';
+import { GamePicture } from './GamePicture';
 import { Title } from './Title';
 
 interface Props {
@@ -31,6 +32,7 @@ export function GamePicker({ isHost, chosen, players, onChoose, onStart }: Props
   return (
     <section className="card">
       <Title>Next game</Title>
+      {game && <GamePicture id={game.id} />}
       {isHost ? (
         <div className="row">
           <label className="field">

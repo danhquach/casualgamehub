@@ -6,6 +6,7 @@
   "exports": {
     "./client": "./src/client/index.tsx",
     "./manifest": "./src/manifest.ts",
+    "./picture.webp": "./src/client/art/picture.webp",
     "./server": "./src/server/index.ts"
   },
   "scripts": {

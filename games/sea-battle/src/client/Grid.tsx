@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
-import { GRID_SIZE } from '../fleet.ts';
+import { GRID_SIZE, SHIPS, type Ship } from '../fleet.ts';
 import { cellName, COLUMNS } from './text.ts';
 
 export interface Cell {
@@ -7,7 +7,17 @@ export interface Cell {
   label: string;
   /** Classes for the same. */
   look: string;
-  mark?: string;
+  mark?: MarkKind;
+  /** The ship that starts in it. */
+  ship?: Ship & { index: number };
+}
+
+/** What a shot leaves in the water. */
+type MarkKind = 'miss' | 'hit' | 'sunk';
+
+/** Only for the eye: the words are next to it. */
+export function Mark({ kind }: { kind: MarkKind }) {
+  return <span className={`sea-battle-mark ${kind}`} aria-hidden />;
 }
 
 interface Props {
@@ -58,7 +68,7 @@ export function Grid({ title, cellAt, canPick, onPick }: Props) {
           <span aria-hidden="true">{row + 1}</span>
           {range.map((column) => {
             const cell = row * GRID_SIZE + column;
-            const { label, look, mark } = cellAt(cell);
+            const { label, look, mark, ship } = cellAt(cell);
             const enabled = canPick(cell);
             return (
               <span role="gridcell" key={column}>
@@ -72,7 +82,12 @@ export function Grid({ title, cellAt, canPick, onPick }: Props) {
                   onFocus={() => setCurrent(cell)}
                   onClick={() => enabled && onPick(cell)}
                 >
-                  {mark}
+                  {ship && (
+                    <span
+                      className={`sea-battle-ship ${SHIPS[ship.index]!.name} ${ship.vertical ? 'vertical' : ''}`}
+                    />
+                  )}
+                  {mark && <Mark kind={mark} />}
                 </button>
               </span>
             );

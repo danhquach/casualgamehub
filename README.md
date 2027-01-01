@@ -29,6 +29,7 @@ If you lose the connection or reload the page, you have 10 minutes to come back 
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Tickets](docs/TICKETS.md)
+- [Art](docs/ART.md): where the pictures are from
 
 ## Setup
 

@@ -26,6 +26,8 @@ function contentSecurityPolicy(serverUrl: string | undefined): Plugin {
 export default defineConfig(({ command, isPreview }) => ({
   // Where GitHub Pages serves this repository.
   base: command === 'build' || isPreview ? '/casualgamehub/' : '/',
+  // The content security policy does not allow images inside of the styles.
+  build: { assetsInlineLimit: 0 },
   plugins: [react(), contentSecurityPolicy(process.env.VITE_SERVER_URL)],
   server: {
     port: 5173,
