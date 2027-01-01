@@ -25,6 +25,7 @@ The contract between the hub and a game. A game implements it and knows nothing 
 4. The hub waits for `deadline` and then calls `onDeadline`. A deadline with another `id` replaces it, so a new time needs a new `id`.
 5. The hub reports players who go offline, come back or leave to `onSeatStatus`.
 6. The match is over once `outcome` is not null.
+7. After every change, the hub asks `bot` for each seat that a bot has. When `waitMs` has passed, it asks again, as the view may have changed, and carries out that action. An action of another `type` than before first waits for its own `waitMs`.
 
 ## Rules
 

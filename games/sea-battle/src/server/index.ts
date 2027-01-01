@@ -8,6 +8,7 @@ import {
   type Board,
   type View,
 } from '../view.ts';
+import { bot } from './bot.ts';
 
 export const PLACING_MS = 180_000;
 
@@ -187,4 +188,6 @@ export const game: Rules = {
   outcome({ winner }) {
     return winner && { winners: [winner] };
   },
+
+  bot,
 };

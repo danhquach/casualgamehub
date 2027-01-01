@@ -47,6 +47,7 @@ The picture is `src/client/art/picture.webp` of the game, 480 by 360 pixels, and
 - **Teams and roles** are chosen in the game's own first phase. `winners` lists every seat of the winning team.
 - Put whatever the screen needs to explain a change into the view, such as the last move. The screen only gets the newest view and may miss the ones between.
 - Leave out nothing a player needs after a reload: the view is all they get back.
+- Write a `bot`, so people can try the game alone. It gets the view of its seat, and takes a few seconds for each move. If bots cannot play the game well, say so in `botNote` of the manifest.
 
 ## 4. Write the screen
 

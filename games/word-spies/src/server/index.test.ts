@@ -1,6 +1,6 @@
 import type { SeatId, SeatStatus } from '@hub/game-sdk';
 import { seededRng } from '@hub/game-sdk/rng';
-import { checkGame } from '@hub/game-testkit';
+import { checkBots, checkGame } from '@hub/game-testkit';
 import { describe, expect, test } from 'vitest';
 import {
   CLUE_PATTERN,
@@ -461,4 +461,8 @@ test('only spymasters see the key until the match is over', () => {
   }
   const over = guess(state, SUN, ASSASSIN_CARD);
   for (const viewer of [SUN, 'spectator'] as const) expect(kinds(over, viewer)).toEqual(key);
+});
+
+test('bots play matches to the end, and are never refused', () => {
+  checkBots(game);
 });

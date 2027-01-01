@@ -53,7 +53,12 @@ export const clientMessages = {
     reply: z.strictObject({}),
   },
   leaveRoom: { data: z.strictObject({}), reply: z.strictObject({}) },
-  /** Host only. Removes a player for good: they cannot join this room again. */
+  /** Host only, and not during a match. Adds a bot, which plays the next matches. */
+  addBot: { data: z.strictObject({}), reply: z.strictObject({}) },
+  /**
+   * Host only. Removes a player for good: they cannot join this room again. Bots cannot be removed
+   * during a match.
+   */
   kickPlayer: {
     data: z.strictObject({ playerId: playerSchema.shape.playerId }),
     reply: z.strictObject({}),

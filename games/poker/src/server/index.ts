@@ -10,6 +10,7 @@ import {
   type PlayerView,
   type View,
 } from '../view.ts';
+import { bot } from './bot.ts';
 import { act, leave, optionsOf, splitPots, startHand, type Hand } from './hand.ts';
 import { categoryOf, handValue } from './hand-value.ts';
 
@@ -276,4 +277,6 @@ export const game: Rules = {
     if (phase !== 'over') return null;
     return { winners: players.filter(({ place }) => place === 1).map(({ seat }) => seat) };
   },
+
+  bot,
 };

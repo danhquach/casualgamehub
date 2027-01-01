@@ -27,14 +27,15 @@ const player = (change: Partial<RoomPlayer> = {}): RoomPlayer => ({
   avatar: 'otter',
   online: true,
   watching: false,
+  bot: false,
   ...change,
 });
 
 test.each([
-  [2, 2, 1, 'Dots is for 2 players. 1 is ready to play. Send the link to a friend.'],
+  [2, 2, 1, 'Dots is for 2 players. 1 is ready to play. Send the link to a friend, or add a bot.'],
   [2, 2, 2, null],
   [2, 2, 3, 'Dots is for 2 players. 3 are ready to play. Someone has to choose to watch.'],
-  [4, 10, 3, 'Dots is for 4 to 10 players. 3 are ready to play. Send the link to a friend.'],
+  [4, 10, 3, 'Dots is for 4 to 10 players. 3 are ready to play. Send the link to a friend, or add a bot.'],
   [4, 10, 10, null],
 ])('for %i to %i players, %i of them: %s', (min, max, count, problem) => {
   expect(startProblem(game(min, max), Array.from({ length: count }, () => player()))).toBe(problem);

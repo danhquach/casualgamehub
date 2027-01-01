@@ -1,6 +1,6 @@
 import type { SeatId, Viewer } from '@hub/game-sdk';
 import { seededRng } from '@hub/game-sdk/rng';
-import { checkGame } from '@hub/game-testkit';
+import { checkBots, checkGame } from '@hub/game-testkit';
 import { describe, expect, test } from 'vitest';
 import { CELL_COUNT, cellsOf, fleetCells, freePlaces, randomFleet, SHIPS, type Fleet } from '../fleet';
 import { MAX_MISSED_TURNS, type Action } from '../view';
@@ -233,4 +233,8 @@ describe('time and absence', () => {
     const state = start();
     expect(game.onSeatStatus(ctx(), state, A, 'offline')).toBe(state);
   });
+});
+
+test('bots play matches to the end, and are never refused', () => {
+  checkBots(game);
 });

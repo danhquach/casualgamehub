@@ -13,7 +13,7 @@ export function startProblem(game: GameManifest, players: readonly RoomPlayer[])
   if (count >= min && count <= max) return null;
   const ready = `${name} is for ${playersText(game)}. ${count === 1 ? '1 is' : `${count} are`} ready to play.`;
   return count < min
-    ? `${ready} Send the link to a friend.`
+    ? `${ready} Send the link to a friend, or add a bot.`
     : `${ready} Someone has to choose to watch.`;
 }
 

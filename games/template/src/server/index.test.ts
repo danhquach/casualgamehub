@@ -1,6 +1,6 @@
 import type { SeatId } from '@hub/game-sdk';
 import { seededRng } from '@hub/game-sdk/rng';
-import { checkGame } from '@hub/game-testkit';
+import { checkBots, checkGame } from '@hub/game-testkit';
 import { expect, test } from 'vitest';
 import { MAX_MISSED_TURNS } from '../view';
 import { game, TURN_MS, type State } from './index';
@@ -105,4 +105,8 @@ test('the last player left wins', () => {
   expect(state.turn).toBe(B);
   state = game.onSeatStatus(ctx(), state, C, 'left');
   expect(game.outcome(state)).toEqual({ winners: [B] });
+});
+
+test('bots play matches to the end, and are never refused', () => {
+  checkBots(game);
 });

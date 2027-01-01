@@ -1,6 +1,6 @@
 import type { SeatId } from '@hub/game-sdk';
 import { seededRng } from '@hub/game-sdk/rng';
-import { checkGame } from '@hub/game-testkit';
+import { checkBots, checkGame } from '@hub/game-testkit';
 import { describe, expect, test } from 'vitest';
 import { CELLS, isFrozen, KINDS, neighboursOf, SIZE, swapProblem, type Board } from '../board';
 import { manifest } from '../manifest';
@@ -357,4 +357,8 @@ test.each([
   JSON.parse('{"type":"swap","from":0,"to":1,"__proto__":{"to":2}}'),
 ])('the schema refuses %j', (action) => {
   expect(game.actionSchema.safeParse(action).success).toBe(false);
+});
+
+test('bots play matches to the end, and are never refused', () => {
+  checkBots(game);
 });

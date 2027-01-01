@@ -51,6 +51,11 @@ export function randomPlayer(): Player {
   return player;
 }
 
+/** A player that says in its name that it is a bot, such as "Bot Otter", so every game shows it. */
+export function botPlayer(avatar: Avatar): Player {
+  return { playerId: randomUUID(), name: nameFor('Bot', avatar), color: pick(COLORS), avatar };
+}
+
 /** The same player as another animal. The name changes with it, unless the player typed it. */
 export function withAvatar(player: Player, avatar: Avatar): Player {
   const adjective = adjectives.get(player);

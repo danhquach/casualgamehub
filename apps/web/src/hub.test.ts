@@ -14,7 +14,7 @@ const room = (code: string): Room => ({
   code,
   hostId: me.playerId,
   locked: false,
-  players: [{ ...me, online: true, watching: false }],
+  players: [{ ...me, online: true, watching: false, bot: false }],
   game: null,
   match: null,
 });
@@ -483,7 +483,7 @@ test('a kicked player sees why, unless they already went elsewhere', async () =>
 test('a room message that does not fit the schema is ignored', async () => {
   const { last } = await start();
   const before = last();
-  socket.emit('room', { ...room('BCDFGH'), players: [{ ...me, online: true, watching: false, token: 'x' }] });
+  socket.emit('room', { ...room('BCDFGH'), players: [{ ...me, online: true, watching: false, bot: false, token: 'x' }] });
   expect(last()).toBe(before);
 });
 

@@ -416,4 +416,4 @@ Ship it.
 
 ## Parked (not filed)
 
-Persistence across restarts, chat and emotes, bots, accounts and stats, public matchmaking, joining poker mid-match, localisation.
+Persistence across restarts, chat and emotes, accounts and stats, public matchmaking, joining poker mid-match, localisation.

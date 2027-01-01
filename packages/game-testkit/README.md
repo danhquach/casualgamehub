@@ -29,6 +29,8 @@ It plays random matches with every number of players, every option of every sett
 - a match does not end by play
 - the default of a setting is not one of its options
 
+`checkBots(game)` plays matches in which every player is a bot. It throws if a bot is refused, uses time or chance that is not from `ctx`, or if a match does not end.
+
 Let `act` play well most of the time, so that matches are short. The whole check should take less than a second on your computer, because CI is slower. For a game with long matches, lower `matches` from its 30.
 
 Each game must take care of the rest itself:

@@ -61,3 +61,49 @@ export const words: readonly string[] = `
 `
   .trim()
   .split(/\s+/);
+
+/** Words that go together, for the clues of bots. */
+export const THEMES: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  Object.entries({
+    animal: `beaver camel dolphin donkey elephant fox frog giraffe goat hamster hen horse kitten koala
+      leopard lion lizard mole monkey mouse newt octopus otter panda pig pony puppy rabbit raccoon
+      seal sheep snail squirrel tiger tortoise turtle walrus whale wolf zebra`,
+    bird: 'crane duck eagle falcon goose hen owl parrot pelican penguin pigeon robin rooster swan',
+    insect: 'bee beetle cricket moth spider',
+    fruit: `apple avocado banana berry cherry coconut fig grape lemon lime mango melon olive orchard
+      peach pear plum raisin`,
+    vegetable: 'carrot corn garlic mushroom onion potato pumpkin salad tomato turnip',
+    dessert: `cake caramel cookie cream honey jam jelly muffin pancake pudding sugar syrup waffle
+      yogurt`,
+    drink: 'cocoa juice tea',
+    clothing: `apron belt boot cloak coat dress glove hat helmet jacket mitten necklace pajamas sandal
+      scarf shirt shoe sleeve slipper sock sweater uniform`,
+    music: `album banjo bell cello choir concert drum fiddle flute guitar harp piano radio
+      trumpet violin whistle`,
+    weather: 'breeze cloud fog frost ice rain snow storm thunder',
+    furniture: 'bed bench bunk chair couch cupboard desk drawer shelf table',
+    vehicle: `bicycle boat bumper canoe caravan cart coach engine ferry kayak raft rocket scooter sled
+      tractor train truck wagon yacht`,
+    building: `bakery barn cabin castle cinema cottage factory garage hotel house igloo library museum
+      office palace school stable stadium temple theater tower`,
+    tool: 'bolt broom brush bucket hammer ladder mop needle rake ruler scissors shovel',
+    plant: `acorn bamboo blossom bud cactus clover daisy flower grass ivy leaf lily moss oak pine rose
+      tree tulip twig willow`,
+    body: 'ankle beard ear elbow finger knee nose tail thumb toe tooth',
+    water: `bath beach coast fountain glacier lake ocean pond puddle reef river shower wave`,
+    space: 'comet earth eclipse galaxy meteor orbit planet rocket',
+    kitchen: `blender bowl cup fork jug kettle ladle mug oven plate saucer spoon stove teapot
+      toaster`,
+  }).map(([theme, list]) => [theme, new Set(list.split(/\s+/))]),
+);
+
+/** Whether the clue is, contains or is part of a word that is still hidden. */
+export function givesAway(
+  clue: string,
+  cards: readonly { word: string; revealed: boolean }[],
+): boolean {
+  const letters = clue.toLowerCase().replace(/[^a-z]/g, '');
+  return cards.some(
+    ({ word, revealed }) => !revealed && (letters.includes(word) || word.includes(letters)),
+  );
+}

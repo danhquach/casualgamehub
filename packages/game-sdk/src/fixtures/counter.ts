@@ -107,4 +107,8 @@ export const game: GameModule<State, Action, View, ConfigOf<typeof manifest>> = 
   outcome({ winner }) {
     return winner && { winners: [winner] };
   },
+
+  bot({ rng }, { turn }, seat) {
+    return turn === seat ? { action: { add: 1 + rng.int(3) }, waitMs: 20 } : null;
+  },
 };

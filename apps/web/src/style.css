@@ -103,6 +103,7 @@ button.main {
   color: var(--on-accent);
 }
 
+.add-bot[aria-disabled='true'],
 button:disabled,
 input:disabled,
 select:disabled {
