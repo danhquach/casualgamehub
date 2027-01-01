@@ -160,6 +160,11 @@ function createHandlers(
       rooms.leave(identities.playerOf(socket));
       return {};
     },
+    addBot: (socket) => {
+      limitSetup(socket);
+      rooms.addBot(identities.playerOf(socket));
+      return {};
+    },
     kickPlayer: (socket, { playerId }) => {
       rooms.kick(identities.playerOf(socket), playerId);
       return {};

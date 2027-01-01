@@ -75,6 +75,8 @@ export interface Hub {
   setPassword(password: string | null): Promise<boolean>;
   /** Keeps `openRooms` up to date for this game, or for none. */
   watchRooms(gameId: string | null): void;
+  /** Adds a bot to the room. Host only. False if that failed. */
+  addBot(): Promise<boolean>;
   /** Removes a player from the room for good. Host only. False if that failed. */
   kick(playerId: string): Promise<boolean>;
   /** Chooses the game for the next match, or none. Host only. False if that failed. */
@@ -301,6 +303,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       socket.connect();
     },
     rename: (name) => attempt(async () => update(await request('rename', { name }))),
+    addBot: () => attempt(async () => void (await request('addBot', {}))),
     kick: (playerId) => attempt(async () => void (await request('kickPlayer', { playerId }))),
     chooseGame: (game) => attempt(async () => void (await request('chooseGame', { game }))),
     startMatch: () => attempt(async () => void (await request('startMatch', {}))),

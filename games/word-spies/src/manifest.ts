@@ -5,6 +5,8 @@ export const manifest = {
   name: 'Word Spies',
   minPlayers: 4,
   maxPlayers: 10,
+  botNote:
+    'Bots are weak at this game. They understand only clues such as “animal”, and “Initial-B” for words that begin with a B.',
   settings: {
     turnSeconds: {
       label: 'Time for a clue, and for the guesses',

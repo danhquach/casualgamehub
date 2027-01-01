@@ -1,5 +1,5 @@
-import { randomInt } from 'node:crypto';
-import { readConfig } from '@hub/game-sdk';
+import { randomInt, randomUUID } from 'node:crypto';
+import { readConfig, typeOf, type BotMove } from '@hub/game-sdk';
 import {
   MAX_OPEN_ROOMS,
   MAX_ROOM_PLAYERS,
@@ -16,7 +16,7 @@ import { HubError } from './hub-error';
 import { Log } from './log';
 import { Match, type Game } from './match';
 import { hashPassword, isPassword, type PasswordHash } from './password';
-import { freeAvatar, withAvatar } from './random-player';
+import { botPlayer, freeAvatar, withAvatar } from './random-player';
 import { RoomList } from './room-list';
 import type { HubSocket } from './sockets';
 import { uniqueName } from './unique-name';
@@ -27,7 +27,13 @@ const MAX_LISTED_PER_NETWORK = 10;
 interface Member {
   /** With a name and an animal that are unique in the room, so they can differ from the own ones. */
   player: Player;
-  /** Null while the player is offline. */
+  /** Played by the server. */
+  bot: boolean;
+  /** Until the next move of a bot. */
+  thinking?: NodeJS.Timeout;
+  /** Whether the bot starts to wait again when a person does something. */
+  givesTime?: boolean;
+  /** Null while the player is offline, and for a bot. */
   socket: HubSocket | null;
   /** Wants no seat in the next match. */
   watching: boolean;
@@ -145,11 +151,12 @@ export class Rooms {
     if (room.kicked.has(player.playerId)) throw new HubError('kicked');
     const member = room.members.get(player.playerId);
     if (member?.socket === socket) return;
-    if (!member && room.members.size >= MAX_ROOM_PLAYERS) throw new HubError('room_full');
+    if (!member && isFull(room)) throw new HubError('room_full');
     if (!member && room.password) {
       if (password === undefined) throw new HubError('password_needed');
       if (!isPassword(password, room.password)) throw new HubError('wrong_password');
     }
+    if (!member && room.members.size >= MAX_ROOM_PLAYERS) this.removeBot(room);
     this.enter(socket, player, room);
   }
 
@@ -161,9 +168,50 @@ export class Rooms {
     room.offline.delete(playerId);
     this.byPlayer.delete(playerId);
     room.match?.setStatus(playerId, 'left');
+    // Nobody can come back to it.
+    if (![...room.members.values()].some(({ bot }) => !bot)) room.match?.stop();
+    if (!room.match?.running) stopBots(room);
+    this.makeRoom(room);
     this.expireIfDeserted(room);
     this.announce(room);
-    sendViews(room);
+    this.sendViews(room);
+  }
+
+  /** Adds a bot that plays the chosen game. */
+  addBot(host: Player): void {
+    const room = this.roomOfHost(host);
+    if (room.match?.running) throw new HubError('match_running');
+    if (!room.game) throw new HubError('no_match');
+    const { maxPlayers } = this.gameOf(room.game.id).manifest;
+    if (room.members.size >= MAX_ROOM_PLAYERS || playing(room).length >= maxPlayers) {
+      throw new HubError('player_count');
+    }
+    const others = [...room.members.values()].map(({ player }) => player);
+    const bot = botPlayer(freeAvatar(new Set(others.map(({ avatar }) => avatar))));
+    const name = uniqueName(bot.name, others.map((other) => other.name));
+    const player = { ...bot, name };
+    const member = { player, bot: true, socket: null, watching: false, timers: [] };
+    room.members.set(player.playerId, member);
+    this.byPlayer.set(player.playerId, room);
+    this.announce(room);
+  }
+
+  /** Takes the newest bot out of the room, without telling anyone. */
+  private removeBot(room: Room): void {
+    const id = [...room.members].findLast(([, { bot }]) => bot)?.[0];
+    if (id === undefined) return;
+    clearTimeout(room.members.get(id)!.thinking);
+    room.members.delete(id);
+    this.byPlayer.delete(id);
+  }
+
+  /** Between matches, bots make room for people. */
+  private makeRoom(room: Room): void {
+    if (!room.game || room.match?.running) return;
+    const { maxPlayers } = this.gameOf(room.game.id).manifest;
+    const bots = [...room.members.values()].filter(({ bot }) => bot).length;
+    const extra = Math.min(bots, playing(room).length - maxPlayers);
+    for (let i = 0; i < extra; i++) this.removeBot(room);
   }
 
   /**
@@ -172,9 +220,13 @@ export class Rooms {
    */
   kick(host: Player, playerId: string): void {
     const room = this.roomOfHost(host);
+    const member = room.members.get(playerId);
+    if (member?.bot) {
+      if (room.match?.running) throw new HubError('match_running');
+      return this.leave(member.player);
+    }
     if (playerId === host.playerId || !room.visited.has(playerId)) return;
     room.kicked.add(playerId);
-    const member = room.members.get(playerId);
     if (!member) return;
     member.socket?.emit('kicked', { code: room.code });
     this.leave(member.player);
@@ -205,6 +257,7 @@ export class Rooms {
     if (room.match?.running) throw new HubError('match_running');
     room.game = chosen && this.checked(chosen);
     room.match = null;
+    this.makeRoom(room);
     this.announce(room);
   }
 
@@ -213,34 +266,34 @@ export class Rooms {
     const member = room?.members.get(playerId);
     if (!room || !member || member.watching === watching) return;
     member.watching = watching;
+    this.makeRoom(room);
     this.announce(room);
   }
 
-  /** Starts the chosen game with everyone who is online and does not want to watch. */
+  /** Starts the chosen game with the bots and everyone who is online and does not want to watch. */
   startMatch(host: Player): void {
     const room = this.roomOfHost(host);
     if (room.match?.running) throw new HubError('match_running');
     if (!room.game) throw new HubError('no_match');
     const game = this.gameOf(room.game.id);
-    const players = [...room.members.values()].filter(
-      ({ socket, watching }) => socket && !watching,
-    );
+    const players = playing(room);
     const { minPlayers, maxPlayers } = game.manifest;
     if (players.length < minPlayers || players.length > maxPlayers) {
       throw new HubError('player_count');
     }
+    stopBots(room);
     room.match = new Match(
       game,
       room.game.config,
       players.map(({ player }) => player),
       () => {
-        if (!room.match!.running) this.announce(room);
-        sendViews(room);
+        if (!room.match!.running) this.matchEnded(room);
+        this.sendViews(room);
       },
       this.log.with({ room: room.code }),
     );
     this.announce(room);
-    sendViews(room);
+    this.sendViews(room);
   }
 
   /** Carries out a player's move. */
@@ -249,11 +302,69 @@ export class Rooms {
     const match = room?.match;
     if (!room || match?.id !== action.matchId) throw new HubError('no_match');
     const { version, running } = match;
+    // Looked up first, as a bot can lose its place when the match ends.
+    const bot = room.members.get(playerId)?.bot;
     try {
       match.act(playerId, action);
     } finally {
-      if (running && !match.running) this.announce(room);
-      if (match.version !== version) sendViews(room);
+      if (running && !match.running) this.matchEnded(room);
+      if (match.version !== version) {
+        if (!bot) this.giveTime(room);
+        this.sendViews(room);
+      }
+    }
+  }
+
+  /** A person did something, so what bots do next waits if they gave time for that. */
+  private giveTime(room: Room): void {
+    stopBots(room, ({ givesTime }) => givesTime);
+  }
+
+  private matchEnded(room: Room): void {
+    stopBots(room);
+    // For people who came during the match.
+    this.makeRoom(room);
+    this.announce(room);
+  }
+
+  /** Sends everyone what they may see of the match, if there is one, and lets the bots think. */
+  private sendViews(room: Room): void {
+    const { match, members } = room;
+    for (const { player, socket } of members.values()) {
+      const view = socket && match?.viewFor(player.playerId);
+      if (view) socket.emit('view', view);
+    }
+    if (!match?.running || !hasPeople(room)) return;
+    for (const member of members.values()) {
+      if (!member.bot || member.thinking) continue;
+      const move = match.botMove(member.player.playerId, botsOf(room));
+      if (move) this.think(room, match, member, move);
+    }
+  }
+
+  private think(room: Room, match: Match, member: Member, move: BotMove<unknown>): void {
+    member.givesTime = move.givesTime;
+    member.thinking = startTimer(() => {
+      member.thinking = undefined;
+      // When someone comes back, it starts to think again.
+      if (!hasPeople(room)) return;
+      // What it sees may have changed while it was thinking.
+      const next = match.botMove(member.player.playerId, botsOf(room));
+      if (!next) return;
+      // For something else, it takes the time that this needs.
+      if (typeOf(next) !== typeOf(move)) this.think(room, match, member, next);
+      else this.moveBot(room, match, member.player, next);
+    }, move.waitMs);
+  }
+
+  private moveBot(room: Room, match: Match, player: Player, move: BotMove<unknown>): void {
+    try {
+      this.act(player, { matchId: match.id, actionId: randomUUID(), payload: move.action });
+    } catch (error) {
+      if (!(error instanceof HubError)) throw error;
+      // The match has failed, and logged that.
+      if (error.code === 'internal') return;
+      this.log.error('bot refused', { room: room.code, match: match.id, code: error.code });
     }
   }
 
@@ -281,7 +392,7 @@ export class Rooms {
     const perNetwork = new Map<string, number>();
     for (const room of [...this.byCode.values()].reverse()) {
       const { code, hostId, members, game, match } = room;
-      if (game?.id !== gameId || members.size >= MAX_ROOM_PLAYERS) continue;
+      if (game?.id !== gameId || isFull(room)) continue;
       const online = [...members.values()].flatMap(({ socket }) => socket ?? []);
       if (online.length === 0) continue;
       const network = widerNetwork((members.get(hostId)!.socket ?? online[0]!).data.address);
@@ -323,6 +434,7 @@ export class Rooms {
     // Setting an existing key keeps the player's position.
     room.members.set(playerId, {
       player: entering,
+      bot: false,
       socket,
       watching: member?.watching ?? false,
       timers: [],
@@ -330,8 +442,9 @@ export class Rooms {
     room.visited.set(playerId, entering.avatar);
     this.byPlayer.set(playerId, room);
     room.match?.setStatus(playerId, 'online');
+    this.makeRoom(room);
     this.announce(room);
-    sendViews(room);
+    this.sendViews(room);
   }
 
   private disconnected(socket: HubSocket, player: Player): void {
@@ -350,7 +463,7 @@ export class Rooms {
     room.match?.setStatus(player.playerId, 'offline');
     this.expireIfDeserted(room);
     this.announce(room);
-    sendViews(room);
+    this.sendViews(room);
 
     const network = widerNetwork(socket.data.address);
     room.offline.set(player.playerId, network);
@@ -359,9 +472,12 @@ export class Rooms {
   }
 
   private expireIfDeserted(room: Room): void {
-    if ([...room.members.values()].some((member) => member.socket)) return;
-    // By then nobody is left in it: everyone went offline before this started.
+    if (hasPeople(room)) return;
+    // By then only bots are left in it: everyone went offline before this started.
     room.expiry ??= startTimer(() => {
+      room.match?.stop();
+      stopBots(room);
+      for (const playerId of room.members.keys()) this.byPlayer.delete(playerId);
       this.byCode.delete(room.code);
       this.log.info('room deleted', { room: room.code });
     }, this.holdMs);
@@ -371,6 +487,35 @@ export class Rooms {
 /** Does not keep the process running. */
 function startTimer(callback: () => void, ms: number): NodeJS.Timeout {
   return setTimeout(callback, ms).unref();
+}
+
+/** Whether someone is online who is not a bot. */
+function hasPeople({ members }: Room): boolean {
+  return [...members.values()].some(({ socket }) => socket);
+}
+
+/** Makes bots forget what they were about to do. */
+function stopBots({ members }: Room, which: (bot: Member) => boolean | undefined = () => true) {
+  for (const member of members.values()) {
+    if (!which(member)) continue;
+    clearTimeout(member.thinking);
+    member.thinking = undefined;
+  }
+}
+
+function botsOf({ members }: Room): Set<string> {
+  return new Set([...members].filter(([, { bot }]) => bot).map(([id]) => id));
+}
+
+/** Everyone who gets a seat in the next match. */
+function playing({ members }: Room): Member[] {
+  return [...members.values()].filter(({ bot, socket, watching }) => (bot || socket) && !watching);
+}
+
+/** Whether nobody can join. Between matches, a bot would make room. */
+function isFull({ members, match }: Room): boolean {
+  if (members.size < MAX_ROOM_PLAYERS) return false;
+  return match?.running || ![...members.values()].some(({ bot }) => bot);
 }
 
 /** With a name and an animal that nobody else in the room has. Keeps the animal from last time. */
@@ -400,21 +545,14 @@ function sendRoom(room: Room): void {
   const locked = room.password !== null;
   const match = room.match?.info() ?? null;
   const all = [...members.values()];
-  const players = all.map(({ player, socket, watching }) => ({
+  const players = all.map(({ player, bot, socket, watching }) => ({
     ...player,
-    online: socket !== null,
+    online: bot || socket !== null,
     watching,
+    bot,
   }));
   for (const { socket } of all) {
     socket?.emit('room', { code, hostId, locked, players, game, match });
-  }
-}
-
-/** Sends everyone what they may see of the match, if there is one. */
-function sendViews({ match, members }: Room): void {
-  for (const { player, socket } of members.values()) {
-    const view = socket && match?.viewFor(player.playerId);
-    if (view) socket.emit('view', view);
   }
 }
 

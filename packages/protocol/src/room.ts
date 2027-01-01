@@ -8,6 +8,8 @@ export const roomPlayerSchema = playerSchema.extend({
   online: z.boolean(),
   /** Gets no seat in the next match. */
   watching: z.boolean(),
+  /** Played by the server. Always online, and never the host. */
+  bot: z.boolean(),
 });
 
 /**

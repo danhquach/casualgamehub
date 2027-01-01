@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type {
+  BotMove,
   Ctx,
   GameConfig,
   GameModule,
@@ -107,6 +108,26 @@ export class Match {
     if (seat.applied.size > REMEMBERED_ACTIONS) {
       const [oldest] = seat.applied;
       seat.applied.delete(oldest!);
+    }
+  }
+
+  /** Ends it without a winner, as only bots are left. */
+  stop(): void {
+    if (this.running) this.end('over');
+  }
+
+  /** What this bot does next. It knows only what its seat may see. `bots` are the ids of all bots. */
+  botMove(playerId: string, bots: ReadonlySet<string>): BotMove<unknown> | null {
+    const seat = this.seatOf(playerId);
+    const view = seat && this.viewFor(playerId)?.view;
+    if (!seat || !view || !this.running) return null;
+    const seats = this.seats.filter(({ player }) => bots.has(player.playerId)).map(({ id }) => id);
+    try {
+      return this.game.bot({ now: Date.now(), rng: this.rng }, view, seat.id, seats);
+    } catch (error) {
+      // The match goes on. The deadlines of the game move on from a bot that does nothing.
+      this.log.error('bot failed', { error });
+      return null;
     }
   }
 

@@ -1,6 +1,6 @@
 import type { SeatId, SeatStatus } from '@hub/game-sdk';
 import { seededRng } from '@hub/game-sdk/rng';
-import { checkGame } from '@hub/game-testkit';
+import { checkBots, checkGame } from '@hub/game-testkit';
 import { describe, expect, test } from 'vitest';
 import { MAX_MISSED_TURNS, type Action } from '../view';
 import { optionsOf } from './hand';
@@ -468,4 +468,8 @@ test.each([
   JSON.parse('{"type":"fold","__proto__":{"to":1}}'),
 ])('the schema refuses %j', (action) => {
   expect(game.actionSchema.safeParse(action).success).toBe(false);
+});
+
+test('bots play matches to the end, and are never refused', () => {
+  checkBots(game);
 });

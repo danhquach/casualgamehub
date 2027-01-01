@@ -10,6 +10,7 @@ const player = (n: number, name: string): RoomPlayer => ({
   avatar: 'otter',
   online: true,
   watching: false,
+  bot: false,
 });
 const [ann, ben, cy] = [player(1, 'Ann'), player(2, 'Ben'), player(3, 'Cy')] as const;
 

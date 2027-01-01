@@ -16,6 +16,8 @@ It is free, runs in the browser on phones and computers, and needs no account. I
 2. The host chooses the settings, and starts. Everyone else can play or only watch.
 3. After a match, the host starts a rematch or changes the game.
 
+Nobody there yet? The host can add bots to the room and try any game alone.
+
 Everyone can see and join the open rooms of a game. To play only with people you know, give the room a password, when you create it or later.
 
 If you lose the connection or reload the page, you have 10 minutes to come back to your place. The match goes on meanwhile, so you may miss turns.
@@ -105,6 +107,7 @@ A server deploy ends all open rooms, so it waits until no match is running, 30 m
 | `event` | Meaning |
 |---|---|
 | `match failed` | A game threw an exception, which ended the match |
+| `bot failed`, `bot refused` | A bot made a mistake. The match goes on |
 | `message failed` | The server could not handle a message |
 | `server crashed` | An exception ended the server. Render starts it again |
 | `client error` | Something failed in a player's page. The text comes from their browser, so anyone can make it up |

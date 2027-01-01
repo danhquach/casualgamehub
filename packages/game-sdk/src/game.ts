@@ -27,6 +27,19 @@ export type Result<State> =
   /** `reason` is shown to the player. Fixed text: never repeat what they sent, or tell a secret. */
   | { ok: false; reason: string };
 
+/** What a bot does next, and for how long it seems to think first. */
+export interface BotMove<Action> {
+  action: Action;
+  waitMs: number;
+  /** Starts to wait again when a person does something, so they can change their mind. */
+  givesTime?: boolean;
+}
+
+/** The `type` of the action, in games that have more than one. */
+export function typeOf({ action }: BotMove<unknown>): unknown {
+  return typeof action === 'object' && action && 'type' in action ? action.type : undefined;
+}
+
 export interface Outcome {
   /** Everyone who won. Empty for a draw. */
   winners: SeatId[];
@@ -60,4 +73,12 @@ export interface GameModule<State, Action, View, Config extends GameConfig = Gam
   viewFor(state: State, viewer: Viewer): View;
   /** Null while the match runs. */
   outcome(state: State): Outcome | null;
+
+  /**
+   * What the bot in `seat` does now, or null if it has nothing to do. `view` is what `viewFor`
+   * gives this seat, and all the bot knows. `bots` has the seats of all bots, so they can leave a
+   * decision to people. Called again after `waitMs`, as the view can be another one by then. If it then wants an action
+   * of another `type`, it waits for that one, too.
+   */
+  bot(ctx: Ctx, view: View, seat: SeatId, bots: readonly SeatId[]): BotMove<Action> | null;
 }

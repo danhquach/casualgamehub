@@ -15,6 +15,8 @@ export interface GameManifest {
   maxPlayers: number;
   /** By key. The hub makes the form for them and checks what the host sends. */
   settings: Readonly<Record<string, Setting>>;
+  /** What players should know about the bots of this game. Shown in a room that has some. */
+  botNote?: string;
 }
 
 /** The chosen value of every setting. */

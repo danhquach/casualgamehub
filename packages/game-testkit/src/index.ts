@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   defaultConfig,
   readConfig,
+  typeOf,
+  type BotMove,
   type Ctx,
   type GameConfig,
   type GameModule,
@@ -66,6 +68,81 @@ export function checkGame<State, Action, View, Config extends GameConfig>(
   if (totals.allowed === 0) throw new Error('act() never gave a legal action');
   if (totals.refused === 0) throw new Error('act() never gave an action that was refused');
   if (options.secrets && totals.secrets === 0) throw new Error('secrets() never changed a secret');
+}
+
+/**
+ * Plays matches in which every player is a bot, and throws if a bot is refused, is not pure, or all
+ * of them wait for something that never happens. Bots only get what their seat may see.
+ */
+export function checkBots<State, Action, View, Config extends GameConfig>(
+  game: GameModule<State, Action, View, Config>,
+  { matches = 10, maxSteps = 20_000 }: { matches?: number; maxSteps?: number } = {},
+): void {
+  const { minPlayers, maxPlayers } = game.manifest;
+  const config = defaultConfig(game.manifest) as Config;
+  for (let match = 0; match < Math.max(matches, maxPlayers - minPlayers + 1); match++) {
+    const count = minPlayers + (match % (maxPlayers - minPlayers + 1));
+    const seats = Array.from({ length: count }, (_, i): SeatId => `seat-${i + 1}`);
+    try {
+      playBots(game, seats, config, seededRng(`bots-${match}`), maxSteps);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`${game.manifest.id}, bots, match ${match}: ${reason}`, { cause: error });
+    }
+  }
+}
+
+function playBots<State, Action, View, Config extends GameConfig>(
+  game: GameModule<State, Action, View, Config>,
+  seats: readonly SeatId[],
+  config: Config,
+  rng: Rng,
+  maxSteps: number,
+): void {
+  let now = Date.UTC(2030, 0);
+  let state = game.setup({ now, rng }, seats, config);
+  const ask = (seat: SeatId) => {
+    const view = plain('A view', game.viewFor(state, seat));
+    const move = pure(() => game.bot({ now, rng }, view, seat, seats));
+    if (move && !(move.waitMs >= 0 && Number.isFinite(move.waitMs))) {
+      throw new Error('a bot waits for a time that is not a number from 0 up');
+    }
+    return move;
+  };
+  /** What each bot is thinking about, as in the hub. */
+  const thinking = new Map<SeatId, { at: number; move: BotMove<Action> }>();
+  const think = (seat: SeatId, move: BotMove<Action>) =>
+    thinking.set(seat, { at: now + move.waitMs, move });
+
+  for (let steps = 0; steps < maxSteps; steps++) {
+    if (game.outcome(state)) return;
+    for (const seat of seats) {
+      const move = thinking.has(seat) ? null : ask(seat);
+      if (move) think(seat, move);
+    }
+    const [next] = [...thinking].sort(([, a], [, b]) => a.at - b.at);
+    const deadline = game.deadline(state);
+    if (deadline && (!next || deadline.at <= next[1].at)) {
+      now = Math.max(now, deadline.at);
+      state = game.onDeadline({ now, rng }, state, deadline.id);
+      continue;
+    }
+    if (!next) throw new Error('all bots wait, and there is no deadline');
+    const [seat, { at, move: planned }] = next;
+    now = at;
+    thinking.delete(seat);
+    const move = ask(seat);
+    if (!move) continue;
+    if (typeOf(move) !== typeOf(planned)) {
+      think(seat, move);
+      continue;
+    }
+    const action = game.actionSchema.parse(plain('An action', move.action));
+    const result = game.applyAction({ now, rng }, state, seat, action);
+    if (!result.ok) throw new Error(`the bot is refused: ${result.reason}`);
+    state = result.state;
+  }
+  throw new Error(`does not end within ${maxSteps} steps`);
 }
 
 /** One call that changed the state, and what it gave. */

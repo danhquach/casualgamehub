@@ -7,7 +7,7 @@ import {
   type View,
 } from '@hub/game-sdk/fixtures/counter';
 import { expect, test } from 'vitest';
-import { checkGame, type CheckOptions } from './index';
+import { checkBots, checkGame, type CheckOptions } from './index';
 
 type Counter = GameModule<State, Action, View, ConfigOf<typeof manifest>>;
 
@@ -312,3 +312,25 @@ test('time and chance work again after a check', () => {
   expect(performance.now()).toBeGreaterThan(0);
   expect(crypto.randomUUID()).toHaveLength(36);
 });
+
+test('correct bots pass', () => {
+  expect(() => checkBots(counter)).not.toThrow();
+});
+
+test.each<[string, RegExp, Partial<Counter>]>([
+  ['plays when it is not its turn', /refused: It is not your turn/, { bot: (_ctx, _view, seat) => (seat === 'seat-2' ? move(1) : null) }],
+  ['does nothing', /does not end/, { bot: () => null }],
+  ['waits for a time that is no number', /not a number/, { bot: () => ({ ...move(1), waitMs: NaN }) }],
+  ['uses Math.random()', /uses Math\.random\(\)/, { bot: () => move(Math.random()) }],
+  [
+    'waits while the game has no deadline',
+    /all bots wait/,
+    { bot: () => null, deadline: () => null },
+  ],
+])('finds a bot that %s', (_, problem, broken) => {
+  expect(() => checkBots({ ...counter, ...broken }, { maxSteps: 500 })).toThrow(problem);
+});
+
+function move(add: number) {
+  return { action: { add }, waitMs: 1 };
+}

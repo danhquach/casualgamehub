@@ -37,7 +37,7 @@ test('a match only starts with the right number of players', async ({ openPlayer
   const [alice, bob, carol] = await openPlayers(3);
   await chooseGame([alice]);
   await expect(start(alice)).toBeDisabled();
-  await expect(alice.getByText('Send the link to a friend.')).toBeVisible();
+  await expect(alice.getByText('Send the link to a friend, or add a bot.')).toBeVisible();
 
   await bob.goto(alice.url());
   await expect(start(alice)).toBeEnabled();

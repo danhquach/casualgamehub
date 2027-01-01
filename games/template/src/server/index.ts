@@ -107,4 +107,12 @@ export const game: GameModule<State, Action, View, ConfigOf<typeof manifest>> = 
   outcome({ winner }) {
     return winner && { winners: [winner] };
   },
+
+  bot({ rng }, { highest, guesses, turn }, seat) {
+    if (turn !== seat) return null;
+    const low = Math.max(0, ...guesses.flatMap((g) => (g.hint === 'higher' ? g.number : []))) + 1;
+    const high =
+      Math.min(highest + 1, ...guesses.flatMap((g) => (g.hint === 'lower' ? g.number : []))) - 1;
+    return { action: { guess: low + rng.int(high - low + 1) }, waitMs: 1500 + rng.int(1500) };
+  },
 };

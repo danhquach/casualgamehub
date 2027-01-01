@@ -1,4 +1,6 @@
-import type { ErrorCode, RoomPlayer } from '@hub/protocol';
+import { defaultConfig } from '@hub/game-sdk';
+import type { ChosenGame, ErrorCode, RoomPlayer } from '@hub/protocol';
+import { games } from '@hub/registry';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { RoomPage } from './RoomPage';
@@ -19,6 +21,7 @@ const me: RoomPlayer = {
   avatar: 'otter',
   online: true,
   watching: false,
+  bot: false,
 };
 
 const other: RoomPlayer = {
@@ -29,6 +32,7 @@ const other: RoomPlayer = {
 
 const yes = () => Promise.resolve(true);
 const hub = {
+  addBot: yes,
   kick: yes,
   enterPassword: () => Promise.resolve(null),
   setPassword: yes,
@@ -44,11 +48,12 @@ const render = (
   players = [me],
   hostId = me.playerId,
   locked = false,
+  game: ChosenGame | null = null,
 ) =>
   renderToStaticMarkup(
     <RoomPage
       me={me}
-      room={{ code: 'BCDFGH', hostId, locked, players, game: null, match: null }}
+      room={{ code: 'BCDFGH', hostId, locked, players, game, match: null }}
       view={null}
       problem={problem}
       online
@@ -125,4 +130,23 @@ test('the host chooses the game, and the others see that', () => {
 test('players who only watch are marked', () => {
   expect(render(null)).not.toContain('>watching<');
   expect(render(null, [{ ...me, watching: true }])).toContain('>watching<');
+});
+
+test('bots are marked, and the host adds them while the game has a place', () => {
+  const choose = (id: string): ChosenGame => ({
+    id,
+    config: defaultConfig(games.find((game) => game.id === id)!),
+  });
+  const bot = { ...other, name: 'Bot Fox', bot: true };
+  const spies = choose('word-spies');
+  expect(render(null)).not.toContain('Add a bot');
+  const asHost = render(null, [me, bot], me.playerId, false, spies);
+  expect(asHost).toContain('>bot<');
+  expect(asHost).toContain('Add a bot');
+  expect(asHost).toContain('Remove Bot Fox');
+  expect(asHost).toContain('Bots are weak at this game');
+  expect(render(null, [me], me.playerId, false, spies)).not.toContain('Bots are weak');
+  expect(render(null, [me, other], other.playerId, false, spies)).not.toContain('Add a bot');
+  const full = render(null, [me, bot], me.playerId, false, choose('sea-battle'));
+  expect(full).toContain('No place for another bot');
 });

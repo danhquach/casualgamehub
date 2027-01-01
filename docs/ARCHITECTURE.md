@@ -7,7 +7,7 @@ Status: approved
 A browser hub where friends open a link, get a random name they can change, and play games together. Every game is a separate module; adding one must not require changing hub code.
 
 **In v1:** guest identity, private rooms by link/code, spectators, reconnect, four games.
-**Not in v1:** accounts, public matchmaking, bots, voice/video, native apps, real-money play, horizontal scaling.
+**Not in v1:** accounts, public matchmaking, voice/video, native apps, real-money play, horizontal scaling.
 
 ## 2. Decisions
 
@@ -67,6 +67,8 @@ interface GameModule<State, Action, View, Config> {
 
   viewFor(s: State, viewer: SeatId | 'spectator'): View;
   outcome(s: State): Outcome | null;
+
+  bot(ctx: Ctx, v: View, seat: SeatId, bots: SeatId[]): { action: Action; waitMs: number } | null;
 }
 interface Ctx { now: number; rng: Rng }
 
@@ -130,6 +132,7 @@ LOBBY --host starts--> PLAYING --outcome--> RESULTS --rematch / change game--> L
 - The host picks the game and settings, starts, and can kick. If the host leaves or is offline for 60 s, the longest-present online player becomes host and stays host. A kicked player cannot join that room again.
 - Everyone online when a match starts gets a seat, except players who chose to only watch. With more players than the game allows, the match does not start until enough of them watch. Joining during a match means spectating until the next one.
 - A player who leaves during a match loses their seat; the match keeps their name.
+- The host can add bots between matches, up to the most players the game allows, and remove them. A bot is called "Bot Otter", so every game shows what it is. It gets only the view of its seat, and the hub carries out its actions like those of a player. Bots are never host, do not count in the list of open rooms, make room when people join, and stop while nobody is online.
 - Players stay in the room between games.
 - On disconnect a player shows as offline and keeps their place, name and seat for 10 minutes. Then they count as having left.
 - During a match, the game's own deadlines decide what happens (e.g. poker checks or folds). Reconnecting restores the current view.
@@ -186,7 +189,7 @@ Naming: this repo is public, so every game uses an original name, art and word l
 ## 9. Testing
 
 - **Unit:** rules for each game, replayed with a fixed seed.
-- **Contract (testkit), every game:** state survives a JSON round trip; replay is deterministic; illegal actions change nothing; and **no-leak**: changing only another player's secret must not change my view.
+- **Contract (testkit), every game:** state survives a JSON round trip; replay is deterministic; illegal actions change nothing; bots finish their matches and are never refused; and **no-leak**: changing only another player's secret must not change my view.
 - **Integration:** real sockets for join, rename, reconnect, kick, host change.
 - **Security:** attacks on every game over real sockets, and a check of every packet that players and spectators get (`apps/server/src/security.test.ts`). Known vulnerabilities in dependencies are checked for every change and once a week (`audit.yml`).
 - **Load:** 50 rooms with 4 players each, and thousands of rooms that come and go (`docs/LOAD_TEST.md`). Run by hand, as a busy CI machine makes the times useless.

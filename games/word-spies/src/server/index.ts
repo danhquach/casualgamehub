@@ -15,7 +15,8 @@ import {
   type Team,
   type View,
 } from '../view.ts';
-import { words } from './words.ts';
+import { bot } from './bot.ts';
+import { givesAway, words } from './words.ts';
 
 /** Two teams look for their agents behind words. Only the spymasters know where they are. */
 
@@ -147,14 +148,6 @@ function guess(state: State, index: number, now: number): State {
   return kind === turn && guessesLeft(next) > 0
     ? next
     : startPhase(next, 'clue', otherTeam(turn), now);
-}
-
-/** Whether the clue is, contains or is part of a word that is still hidden. */
-function givesAway(clue: string, cards: readonly Card[]): boolean {
-  const letters = clue.toLowerCase().replace(/[^a-z]/g, '');
-  return cards.some(
-    ({ word, revealed }) => !revealed && (letters.includes(word) || word.includes(letters)),
-  );
 }
 
 export const game: Rules = {
@@ -292,4 +285,6 @@ export const game: Rules = {
     if (phase !== 'over') return null;
     return { winners: winner ? membersOf(players, winner).map(({ seat }) => seat) : [] };
   },
+
+  bot,
 };

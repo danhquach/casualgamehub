@@ -14,6 +14,7 @@ import {
   type SkillUse,
   type View,
 } from '../view.ts';
+import { bot } from './bot.ts';
 import { freeze, newBoard, playSwap } from './play.ts';
 
 /** The rules are in docs/MATCH3_BATTLE.md. */
@@ -171,4 +172,6 @@ export const game: GameModule<State, Action, View, ConfigOf<typeof manifest>> = 
   outcome({ phase, winner }) {
     return phase === 'over' ? { winners: winner ? [winner] : [] } : null;
   },
+
+  bot,
 };
