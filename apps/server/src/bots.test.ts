@@ -177,14 +177,44 @@ test('after a match, a bot makes room for someone who came meanwhile', () => {
   expect(host.room.match!.status).toBe('playing');
 });
 
+test('a bot can end the match that it then has to leave', () => {
+  let over = false;
+  const short = {
+    ...counter,
+    bot: () => ({ action: { add: 1 }, waitMs: 1 }),
+    applyAction: (_ctx: unknown, state: unknown) => {
+      over = true;
+      return { ok: true, state };
+    },
+    outcome: () => (over ? { winners: [] } : null),
+    manifest: { ...counter.manifest, maxPlayers: 2 },
+  } as unknown as Game;
+  const { rooms, host, join } = start(short);
+  rooms.addBot(host.me);
+  rooms.startMatch(host.me);
+  join();
+  expect(() => vi.advanceTimersByTime(1_000)).not.toThrow();
+  expect(host.room.match!.status).toBe('over');
+  expect(botsIn(host.room)).toEqual([]);
+});
+
 test('in Word Spies, there is time to change the teams before bots start the match', () => {
   const { rooms, host } = start(games.find(({ manifest }) => manifest.id === 'word-spies')!);
   for (let i = 0; i < 3; i++) rooms.addBot(host.me);
   rooms.startMatch(host.me);
   const phase = () => (host.view!.view as { phase: string }).phase;
-  const payload = { type: 'join', team: 'sun', role: 'guesser' };
-  rooms.act(host.me, { matchId: host.room.match!.matchId, actionId: randomUUID(), payload });
+  const join = (team: string, actionId = randomUUID()) => {
+    const payload = { type: 'join', team, role: 'guesser' };
+    rooms.act(host.me, { matchId: host.room.match!.matchId, actionId, payload });
+  };
+  join('sun');
   vi.advanceTimersByTime(9_000);
+  join('moon');
+  const last = randomUUID();
+  join('sun', last);
+  vi.advanceTimersByTime(9_000);
+  // Sent again, which changes nothing.
+  join('sun', last);
   expect(phase()).toBe('setup');
   vi.advanceTimersByTime(20_000);
   expect(phase()).not.toBe('setup');
@@ -233,6 +263,24 @@ test('a bot that is refused does not try again and again', () => {
   rooms.startMatch(host.me);
   vi.advanceTimersByTime(1_000);
   expect(lines.filter((line) => line.includes('bot refused'))).toHaveLength(1);
+});
+
+test('a game that fails on the action of a bot is logged as that', () => {
+  const lines: string[] = [];
+  const broken = {
+    ...counter,
+    bot: () => ({ action: { add: 1 }, waitMs: 1 }),
+    applyAction: () => {
+      throw new Error('oops');
+    },
+  } as unknown as Game;
+  const { rooms, host } = start(broken, lines);
+  rooms.addBot(host.me);
+  rooms.startMatch(host.me);
+  vi.advanceTimersByTime(1_000);
+  expect(host.room.match!.status).toBe('failed');
+  expect(lines.some((line) => line.includes('match failed'))).toBe(true);
+  expect(lines.some((line) => line.includes('bot refused'))).toBe(false);
 });
 
 test('bots play the next match, too', () => {

@@ -62,7 +62,9 @@ function chooseTeam(players: readonly Player[], me: Player): BotMove<Action> | n
     return join(me.team, 'spymaster', 2000);
   }
   // So there is time to change something.
-  return startProblem(players) ? null : { action: { type: 'start' }, waitMs: 10_000 };
+  return startProblem(players)
+    ? null
+    : { action: { type: 'start' }, waitMs: 10_000, givesTime: true };
 }
 
 /** Whether a bot takes this word for one that the clue means. */

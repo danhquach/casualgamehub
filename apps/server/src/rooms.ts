@@ -31,6 +31,8 @@ interface Member {
   bot: boolean;
   /** Until the next move of a bot. */
   thinking?: NodeJS.Timeout;
+  /** Whether the bot starts to wait again when a person does something. */
+  givesTime?: boolean;
   /** Null while the player is offline, and for a bot. */
   socket: HubSocket | null;
   /** Wants no seat in the next match. */
@@ -168,6 +170,7 @@ export class Rooms {
     room.match?.setStatus(playerId, 'left');
     // Nobody can come back to it.
     if (![...room.members.values()].some(({ bot }) => !bot)) room.match?.stop();
+    if (!room.match?.running) stopBots(room);
     this.makeRoom(room);
     this.expireIfDeserted(room);
     this.announce(room);
@@ -278,11 +281,7 @@ export class Rooms {
     if (players.length < minPlayers || players.length > maxPlayers) {
       throw new HubError('player_count');
     }
-    // They were still thinking about the last match.
-    for (const member of room.members.values()) {
-      clearTimeout(member.thinking);
-      member.thinking = undefined;
-    }
+    stopBots(room);
     room.match = new Match(
       game,
       room.game.config,
@@ -303,15 +302,26 @@ export class Rooms {
     const match = room?.match;
     if (!room || match?.id !== action.matchId) throw new HubError('no_match');
     const { version, running } = match;
+    // Looked up first, as a bot can lose its place when the match ends.
+    const bot = room.members.get(playerId)?.bot;
     try {
       match.act(playerId, action);
     } finally {
       if (running && !match.running) this.matchEnded(room);
-      if (match.version !== version) this.sendViews(room);
+      if (match.version !== version) {
+        if (!bot) this.giveTime(room);
+        this.sendViews(room);
+      }
     }
   }
 
+  /** A person did something, so what bots do next waits if they gave time for that. */
+  private giveTime(room: Room): void {
+    stopBots(room, ({ givesTime }) => givesTime);
+  }
+
   private matchEnded(room: Room): void {
+    stopBots(room);
     // For people who came during the match.
     this.makeRoom(room);
     this.announce(room);
@@ -333,6 +343,7 @@ export class Rooms {
   }
 
   private think(room: Room, match: Match, member: Member, move: BotMove<unknown>): void {
+    member.givesTime = move.givesTime;
     member.thinking = startTimer(() => {
       member.thinking = undefined;
       // When someone comes back, it starts to think again.
@@ -351,6 +362,8 @@ export class Rooms {
       this.act(player, { matchId: match.id, actionId: randomUUID(), payload: move.action });
     } catch (error) {
       if (!(error instanceof HubError)) throw error;
+      // The match has failed, and logged that.
+      if (error.code === 'internal') return;
       this.log.error('bot refused', { room: room.code, match: match.id, code: error.code });
     }
   }
@@ -463,6 +476,7 @@ export class Rooms {
     // By then only bots are left in it: everyone went offline before this started.
     room.expiry ??= startTimer(() => {
       room.match?.stop();
+      stopBots(room);
       for (const playerId of room.members.keys()) this.byPlayer.delete(playerId);
       this.byCode.delete(room.code);
       this.log.info('room deleted', { room: room.code });
@@ -478,6 +492,15 @@ function startTimer(callback: () => void, ms: number): NodeJS.Timeout {
 /** Whether someone is online who is not a bot. */
 function hasPeople({ members }: Room): boolean {
   return [...members.values()].some(({ socket }) => socket);
+}
+
+/** Makes bots forget what they were about to do. */
+function stopBots({ members }: Room, which: (bot: Member) => boolean | undefined = () => true) {
+  for (const member of members.values()) {
+    if (!which(member)) continue;
+    clearTimeout(member.thinking);
+    member.thinking = undefined;
+  }
 }
 
 function botsOf({ members }: Room): Set<string> {

@@ -22,13 +22,13 @@ test('one person adds a bot and plays against it', async ({ openPlayers }) => {
   await button(alice, 'Ready').click();
   // The bot places its ships and shoots by itself.
   const mine = alice.getByRole('grid', { name: 'Your ships' });
-  const shot = mine.getByRole('button', { name: /last shot/ });
+  const shot = mine.getByRole('button', { name: /, (hit|miss|sunk)/ }).first();
   const target = alice.getByRole('grid', { name: /^Bot \w+'s ships$/ });
   await expect(async () => {
     if (await alice.getByText('Your turn.').isVisible()) {
       await target.getByRole('button', { name: /^[A-J]\d+$/ }).first().click();
     }
-    await expect(shot).toHaveCount(1, { timeout: 500 });
+    await expect(shot).toBeVisible({ timeout: 500 });
   }).toPass({ timeout: 25_000 });
   await expect(players(alice).getByRole('button', { name: /^Remove/ })).toHaveCount(0);
 });

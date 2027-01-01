@@ -31,6 +31,8 @@ export type Result<State> =
 export interface BotMove<Action> {
   action: Action;
   waitMs: number;
+  /** Starts to wait again when a person does something, so they can change their mind. */
+  givesTime?: boolean;
 }
 
 /** The `type` of the action, in games that have more than one. */
