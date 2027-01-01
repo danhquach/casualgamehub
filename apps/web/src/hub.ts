@@ -12,6 +12,7 @@ import {
   type ClientReply,
   type ClientToServerEvents,
   type ErrorCode,
+  type OpenRoom,
   type Player,
   type Room,
   type ServerToClientEvents,
@@ -53,6 +54,8 @@ export type HubState =
       room: Room | null;
       /** The latest view the server sent. Can be of an earlier match than the one in the room. */
       view: MatchView | null;
+      /** Of the game the player looks at. Null until the server has sent them. */
+      openRooms: readonly OpenRoom[] | null;
       /** Why the last attempt to create or join a room failed. */
       problem: ErrorCode | null;
       /** When the server stops, on the clock of this device. */
@@ -65,7 +68,9 @@ export interface Hub {
   /** Changes the player's name. False if that failed. */
   rename(name: string): Promise<boolean>;
   /** Makes a room, joins it and gives its code, or null if that failed. */
-  createRoom(): Promise<string | null>;
+  createRoom(game: ChosenGame): Promise<string | null>;
+  /** Keeps `openRooms` up to date for this game, or for none. */
+  watchRooms(gameId: string | null): void;
   /** Removes a player from the room for good. Host only. False if that failed. */
   kick(playerId: string): Promise<boolean>;
   /** Chooses the game for the next match, or none. Host only. False if that failed. */
@@ -107,6 +112,8 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
   /** Counts goTo() changes, so a late answer to an older request can be ignored. */
   let moves = 0;
   let creating = false;
+  /** The game whose rooms the player looks at. */
+  let watchedGame: string | null = null;
   /** The server may still keep the player's place in a room they left. */
   let leaving = false;
   let leaves = 0;
@@ -123,6 +130,7 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     me?: Player;
     room?: Room | null;
     view?: MatchView | null;
+    openRooms?: readonly OpenRoom[] | null;
     problem?: ErrorCode | null;
     closesAt?: number | null;
   }) {
@@ -158,10 +166,12 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     if (!ownsPlayer()) return stop({ status: 'replaced' });
     saveToken(token);
     // Shown until the server sends the room again.
-    const { room, view } = 'room' in state ? state : { room: null, view: null };
-    set({ status: 'online', me, room, view, problem: null, closesAt });
+    const { room, view, openRooms } =
+      'room' in state ? state : { room: null, view: null, openRooms: null };
+    set({ status: 'online', me, room, view, openRooms, problem: null, closesAt });
     if (leaving) leave();
     if (wanted !== null) void join(wanted);
+    if (watchedGame !== null) void watchRooms();
     // After joining, so the log has the room. Nothing to do about a report that fails.
     sendReportsWith((error) => void request('reportError', { error }).catch(() => {}));
   }
@@ -186,6 +196,20 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       await request('joinRoom', { code: parsed.data });
     } catch (error) {
       if (move === moves) fail(error);
+    }
+  }
+
+  async function watchRooms() {
+    // Not connected yet: sayHello() asks.
+    if (state.status !== 'online') return;
+    const gameId = watchedGame;
+    try {
+      await request('watchRooms', { gameId });
+    } catch {
+      // Someone who looks at many games quickly has to wait for the list.
+      setTimeout(() => {
+        if (gameId === watchedGame && socket.connected) void watchRooms();
+      }, 2000);
     }
   }
 
@@ -229,6 +253,12 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
     const room = serverMessages.room.safeParse(data);
     if (room.success) update({ room: room.data });
     else console.warn('The server sent a room this page does not understand');
+  });
+
+  socket.on('openRooms', (data) => {
+    const parsed = serverMessages.openRooms.safeParse(data);
+    if (!parsed.success) return console.warn('The server sent rooms this page does not understand');
+    if (parsed.data.gameId === watchedGame) update({ openRooms: parsed.data.rooms });
   });
 
   socket.on('view', (data) => {
@@ -280,13 +310,13 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       }
     },
     now: () => Date.now() + clockAhead,
-    async createRoom() {
+    async createRoom(game) {
       if (creating || state.status !== 'online') return null;
       creating = true;
       const move = moves;
       update({ problem: null });
       try {
-        const { code } = await request('createRoom', {});
+        const { code } = await request('createRoom', { game });
         // The player went somewhere else meanwhile, and the server followed.
         if (move !== moves) return null;
         wanted = code;
@@ -297,6 +327,18 @@ export function connectToHub(onChange: (state: HubState) => void): Hub {
       } finally {
         creating = false;
       }
+    },
+    watchRooms(gameId) {
+      if (gameId === watchedGame) return;
+      watchedGame = gameId;
+      if (creating && wanted === null) {
+        // The player went to another page instead of waiting for the room.
+        moves++;
+        leave();
+      }
+      // A problem belongs to the game where it happened.
+      update(wanted === null ? { openRooms: null, problem: null } : { openRooms: null });
+      void watchRooms();
     },
     goTo(code) {
       const failed = state.status === 'online' && state.problem !== null;

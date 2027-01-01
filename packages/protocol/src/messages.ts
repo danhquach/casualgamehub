@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { chosenGameSchema, matchSchema } from './game.ts';
 import { nameSchema } from './name.ts';
 import { playerSchema, tokenSchema } from './player.ts';
-import { roomCodeSchema, roomSchema } from './room.ts';
+import { openRoomSchema, roomCodeSchema, roomSchema, MAX_OPEN_ROOMS } from './room.ts';
 
 /** Of an error with its stack. */
 export const MAX_REPORT_LENGTH = 2000;
@@ -25,8 +25,16 @@ export const clientMessages = {
     data: z.strictObject({ name: nameSchema }),
     reply: z.strictObject({ me: playerSchema }),
   },
-  /** Makes a room and joins it. */
-  createRoom: { data: z.strictObject({}), reply: z.strictObject({ code: roomCodeSchema }) },
+  /** Makes a room and joins it. Without a game, the host chooses one in the room. */
+  createRoom: {
+    data: z.strictObject({ game: chosenGameSchema.optional() }),
+    reply: z.strictObject({ code: roomCodeSchema }),
+  },
+  /** Asks for the open rooms of a game, now and on every change, or for none. */
+  watchRooms: {
+    data: z.strictObject({ gameId: chosenGameSchema.shape.id.nullable() }),
+    reply: z.strictObject({}),
+  },
   /** Joins a room, leaving the one the player was in. */
   joinRoom: { data: z.strictObject({ code: roomCodeSchema }), reply: z.strictObject({}) },
   leaveRoom: { data: z.strictObject({}), reply: z.strictObject({}) },
@@ -99,6 +107,11 @@ export const serverMessages = {
   replaced: z.strictObject({}),
   /** The whole room, sent to everyone in it on every change. A player who joins gets it too. */
   room: roomSchema,
+  /** The rooms of the game this player is looking at. The ones that wait for players come first. */
+  openRooms: z.strictObject({
+    gameId: chosenGameSchema.shape.id,
+    rooms: z.array(openRoomSchema).max(MAX_OPEN_ROOMS),
+  }),
   /** The match as this player may see it, sent on every change and when they join or come back. */
   view: z.strictObject({
     matchId: matchSchema.shape.matchId,

@@ -1,12 +1,12 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 const players = (page: Page) => page.getByRole('list', { name: 'Players' }).getByRole('listitem');
 
 test('the host removes a player, and leaving hands the room over', async ({ openPlayers }) => {
   const [alice, bob, carol] = await openPlayers(3);
   await alice.goto('./');
-  await alice.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(alice);
   await expect(players(alice)).toContainText(['host']);
   await bob.goto(alice.url());
   await expect(players(alice)).toHaveCount(2);

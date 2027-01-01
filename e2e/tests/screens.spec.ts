@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, pressTab, test } from '../players';
+import { createRoom, expect, pressTab, test } from '../players';
 
 const PHONE = { width: 360, height: 640 };
 const players = (page: Page) => page.getByRole('list', { name: 'Players' }).getByRole('listitem');
@@ -9,7 +9,8 @@ async function tabTo(page: Page, name: string) {
   const control = page
     .getByLabel(name, { exact: true })
     .or(page.getByRole('combobox', { name, exact: true }))
-    .or(page.getByRole('button', { name }));
+    .or(page.getByRole('button', { name }))
+    .or(page.getByRole('link', { name }));
   const isThere = () =>
     control.evaluateAll((all) => all.some((element) => element === document.activeElement));
   for (let i = 0; i < 20; i++) {
@@ -17,6 +18,14 @@ async function tabTo(page: Page, name: string) {
     await pressTab(page);
   }
   throw new Error(`"${name}" cannot be reached with Tab`);
+}
+
+/** From the home page to a new room. */
+async function pressCreate(page: Page, game: string) {
+  await tabTo(page, game);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: game })).toBeFocused();
+  await press(page, 'Create a room');
 }
 
 async function press(page: Page, name: string) {
@@ -29,11 +38,17 @@ async function press(page: Page, name: string) {
 async function expectToFit(page: Page) {
   const root = page.locator('html');
   expect(await root.evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
-  for (const control of await page.locator('button, input').all()) {
-    const box = (await control.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(PHONE.width);
-    expect(box.height).toBeGreaterThanOrEqual(44);
+  // All at once, because open rooms of other tests come and go.
+  const boxes = await page.locator('button, input').evaluateAll((all) =>
+    all.map((control) => {
+      const { left, right, height } = control.getBoundingClientRect();
+      return { left, right, height };
+    }),
+  );
+  for (const { left, right, height } of boxes) {
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(PHONE.width);
+    expect(height).toBeGreaterThanOrEqual(44);
   }
 }
 
@@ -46,7 +61,7 @@ test('two players join by the copied link, one renames, the other sees it', asyn
   const canRead = browserName === 'chromium';
   if (canRead) await host.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await host.goto('./');
-  await host.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(host);
   await host.getByRole('button', { name: 'Copy link' }).click();
   await expect(host.getByText('Link copied.')).toBeVisible();
   const link = host.url();
@@ -70,7 +85,7 @@ test('without access to the clipboard, the link is selected to copy by hand', as
     Object.defineProperty(navigator, 'clipboard', { value: undefined }),
   );
   await page.goto('./');
-  await page.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(page);
   await page.getByRole('button', { name: 'Copy link' }).click();
   await expect(page.getByText('Copy the selected link yourself.')).toBeVisible();
   const field = page.getByLabel('Link to this room');
@@ -91,7 +106,7 @@ test('everything works with only a keyboard', async ({ openPlayers }) => {
   await alice.keyboard.press('Enter');
   await expect(alice.getByRole('button', { name: 'Change name' })).toBeFocused();
 
-  await press(alice, 'Create a room');
+  await pressCreate(alice, 'Word Spies');
   const title = alice.getByRole('heading', { name: /^Room/ });
   await expect(title).toBeFocused();
   const code = (await title.innerText()).replace('Room ', '');
@@ -112,7 +127,7 @@ test('everything works with only a keyboard', async ({ openPlayers }) => {
   await expect(alice.getByRole('list', { name: 'Players' })).toBeFocused();
   await expect(bob.getByRole('heading', { name: 'You are not in a room' })).toBeFocused();
   await press(bob, 'Back to home');
-  await expect(bob.getByRole('heading', { name: 'Play with friends' })).toBeFocused();
+  await expect(bob.getByRole('heading', { name: 'Choose a game' })).toBeFocused();
 
   await press(alice, 'Leave room');
   await expect(alice.getByRole('button', { name: 'Create a room' })).toBeVisible();
@@ -121,7 +136,8 @@ test('everything works with only a keyboard', async ({ openPlayers }) => {
 test('the host runs matches with only a keyboard', async ({ openPlayers }) => {
   const [alice, bob] = await openPlayers(2);
   await alice.goto('./');
-  await press(alice, 'Create a room');
+  await expect(alice.getByRole('status')).toHaveText('Server: online');
+  await pressCreate(alice, 'Poker');
   await expect(alice.getByRole('heading', { name: /^Room/ })).toBeFocused();
   await bob.goto(alice.url());
   await expect(players(alice)).toHaveCount(2);
@@ -159,8 +175,11 @@ test('every screen fits a small phone, also with the longest names', async ({ op
     await expect(page.getByText('W'.repeat(20))).toBeVisible();
     await expectToFit(page);
   }
-  await alice.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(alice, 'Poker');
   await expect(players(alice)).toHaveCount(1);
+  await bob.getByRole('link', { name: 'Poker' }).click();
+  await expect(bob.getByRole('button', { name: /^Join/ })).toBeVisible();
+  await expectToFit(bob);
   await bob.goto(alice.url());
   await expect(players(alice)).toHaveCount(2);
   for (const page of [alice, bob]) await expectToFit(page);

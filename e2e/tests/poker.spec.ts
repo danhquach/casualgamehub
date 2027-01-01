@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 const PHONE_WIDTHS = [360, 320];
 
@@ -18,8 +18,7 @@ const slider = (page: Page) => page.getByRole('slider');
 async function start(pages: Page[], time = '1 minute') {
   const [host, ...guests] = pages;
   await host!.goto('./');
-  await button(host!, 'Create a room').click();
-  await host!.getByRole('combobox', { name: 'Game', exact: true }).selectOption('Poker');
+  await createRoom(host!, 'Poker');
   await host!.getByLabel('Time for each turn').selectOption(time);
   for (const guest of guests) await guest.goto(host!.url());
   const players = host!.getByRole('list', { name: 'Players' }).getByRole('listitem');

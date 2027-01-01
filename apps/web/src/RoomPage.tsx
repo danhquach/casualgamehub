@@ -6,7 +6,7 @@ import type { Hub, MatchView } from './hub';
 import { MatchCard } from './MatchCard';
 import { PlayerBadge } from './PlayerBadge';
 import { Problem } from './Problem';
-import { openHome, roomLink } from './room-route';
+import { openGame, openHome, roomLink } from './room-route';
 import { Title } from './Title';
 
 interface Props {
@@ -101,7 +101,7 @@ export function RoomPage({ me, room, view, problem, online, onRetry, hub }: Prop
         </ul>
         {kickFailed && isHost && <p role="alert">The player was not removed. Try again.</p>}
         <WatchToggle watching={watching} onChange={hub.setWatching} />
-        <button type="button" onClick={openHome}>
+        <button type="button" onClick={() => (game ? openGame(game.id) : openHome())}>
           Leave room
         </button>
       </section>

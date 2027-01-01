@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, pressTab, test } from '../players';
+import { createRoom, expect, pressTab, test } from '../players';
 
 const PHONE_WIDTH = 320;
 
@@ -16,8 +16,7 @@ async function cellNames(cells: Locator): Promise<string[]> {
 /** The first player makes a room and starts, the others join. From the third on, they watch. */
 async function start([host, ...guests]: Page[]) {
   await host!.goto('./');
-  await button(host!, 'Create a room').click();
-  await host!.getByRole('combobox', { name: 'Game', exact: true }).selectOption('Sea Battle');
+  await createRoom(host!);
   for (const [i, guest] of guests.entries()) {
     await guest.goto(host!.url());
     if (i > 0) await guest.getByLabel('Only watch').check();

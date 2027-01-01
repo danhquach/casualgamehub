@@ -39,5 +39,20 @@ export const roomSchema = z.strictObject({
   match: matchSchema.nullable(),
 });
 
+/** A list has the newest ones, so it stays small. */
+export const MAX_OPEN_ROOMS = 50;
+
+/** What everyone may know about a room they are not in. */
+export const openRoomSchema = z.strictObject({
+  code: roomCodeSchema,
+  /** The name of the host. */
+  host: playerSchema.shape.name,
+  /** How many are online. */
+  players: z.int().min(1).max(MAX_ROOM_PLAYERS),
+  /** Whether a match is being played, so who joins can only watch it. */
+  playing: z.boolean(),
+});
+
+export type OpenRoom = z.infer<typeof openRoomSchema>;
 export type RoomPlayer = z.infer<typeof roomPlayerSchema>;
 export type Room = z.infer<typeof roomSchema>;

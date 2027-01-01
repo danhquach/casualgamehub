@@ -1,19 +1,25 @@
 import { randomInt } from 'node:crypto';
 import { readConfig } from '@hub/game-sdk';
 import {
+  MAX_OPEN_ROOMS,
   MAX_ROOM_PLAYERS,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
   type ChosenGame,
   type ClientData,
+  type OpenRoom,
   type Player,
 } from '@hub/protocol';
 import { widerNetwork } from './address';
 import { HubError } from './hub-error';
 import { Log } from './log';
 import { Match, type Game } from './match';
+import { RoomList } from './room-list';
 import type { HubSocket } from './sockets';
 import { uniqueName } from './unique-name';
+
+/** Of a game, by hosts from one network. So nobody can fill the whole list. */
+const MAX_LISTED_PER_NETWORK = 10;
 
 interface Member {
   /** With a name that is unique in the room, so it can differ from the player's own. */
@@ -56,6 +62,7 @@ export class Rooms {
   private readonly byPlayer = new Map<string, Room>();
   /** Connections that already have a "disconnect" listener. */
   private readonly watched = new WeakSet<HubSocket>();
+  private readonly list = new RoomList((gameId) => this.openRooms(gameId));
 
   constructor(
     private readonly holdMs = 10 * 60_000,
@@ -93,7 +100,14 @@ export class Rooms {
     return counts;
   }
 
-  create(socket: HubSocket, player: Player): string {
+  /** Keeps this connection up to date about the open rooms of a game, or of none. */
+  watchRooms(socket: HubSocket, gameId: string | null): void {
+    if (gameId !== null) this.gameOf(gameId);
+    this.list.watch(socket, gameId);
+  }
+
+  create(socket: HubSocket, player: Player, chosen: ChosenGame | null = null): string {
+    const game = chosen && this.checked(chosen);
     let code: string;
     do code = randomCode();
     while (this.byCode.has(code));
@@ -104,7 +118,7 @@ export class Rooms {
       offline: new Map(),
       visited: new Set(),
       kicked: new Set(),
-      game: null,
+      game,
       match: null,
     };
     this.byCode.set(code, room);
@@ -133,7 +147,7 @@ export class Rooms {
     this.byPlayer.delete(playerId);
     room.match?.setStatus(playerId, 'left');
     this.expireIfDeserted(room);
-    announce(room);
+    this.announce(room);
     sendViews(room);
   }
 
@@ -160,21 +174,16 @@ export class Rooms {
     member.player = withUniqueName(room, player);
     if (member.player.name === name) return;
     room.match?.update(member.player);
-    announce(room);
+    this.announce(room);
   }
 
   /** Sets the game for the next match, or none. */
   chooseGame(host: Player, chosen: ChosenGame | null): void {
     const room = this.roomOfHost(host);
     if (room.match?.running) throw new HubError('match_running');
-    if (chosen) {
-      const config = readConfig(this.gameOf(chosen).manifest, chosen.config);
-      if (!config) throw new HubError('invalid_message');
-      chosen = { id: chosen.id, config };
-    }
-    room.game = chosen;
+    room.game = chosen && this.checked(chosen);
     room.match = null;
-    announce(room);
+    this.announce(room);
   }
 
   setWatching({ playerId }: Player, watching: boolean): void {
@@ -182,7 +191,7 @@ export class Rooms {
     const member = room?.members.get(playerId);
     if (!room || !member || member.watching === watching) return;
     member.watching = watching;
-    announce(room);
+    this.announce(room);
   }
 
   /** Starts the chosen game with everyone who is online and does not want to watch. */
@@ -190,7 +199,7 @@ export class Rooms {
     const room = this.roomOfHost(host);
     if (room.match?.running) throw new HubError('match_running');
     if (!room.game) throw new HubError('no_match');
-    const game = this.gameOf(room.game);
+    const game = this.gameOf(room.game.id);
     const players = [...room.members.values()].filter(
       ({ socket, watching }) => socket && !watching,
     );
@@ -203,12 +212,12 @@ export class Rooms {
       room.game.config,
       players.map(({ player }) => player),
       () => {
-        if (!room.match!.running) announce(room);
+        if (!room.match!.running) this.announce(room);
         sendViews(room);
       },
       this.log.with({ room: room.code }),
     );
-    announce(room);
+    this.announce(room);
     sendViews(room);
   }
 
@@ -221,7 +230,7 @@ export class Rooms {
     try {
       match.act(playerId, action);
     } finally {
-      if (running && !match.running) announce(room);
+      if (running && !match.running) this.announce(room);
       if (match.version !== version) sendViews(room);
     }
   }
@@ -232,10 +241,41 @@ export class Rooms {
     return room;
   }
 
-  private gameOf({ id }: ChosenGame): Game {
+  private gameOf(id: string): Game {
     const game = this.games.find(({ manifest }) => manifest.id === id);
     if (!game) throw new HubError('invalid_message');
     return game;
+  }
+
+  private checked({ id, config: wanted }: ChosenGame): ChosenGame {
+    const config = readConfig(this.gameOf(id).manifest, wanted);
+    if (!config) throw new HubError('invalid_message');
+    return { id, config };
+  }
+
+  /** With someone online and a free place. First the ones that wait for players, the newest first. */
+  private openRooms(gameId: string): OpenRoom[] {
+    const open: OpenRoom[] = [];
+    const perNetwork = new Map<string, number>();
+    for (const room of [...this.byCode.values()].reverse()) {
+      const { code, hostId, members, game, match } = room;
+      if (game?.id !== gameId || members.size >= MAX_ROOM_PLAYERS) continue;
+      const online = [...members.values()].flatMap(({ socket }) => socket ?? []);
+      if (online.length === 0) continue;
+      const network = widerNetwork((members.get(hostId)!.socket ?? online[0]!).data.address);
+      const listed = (perNetwork.get(network) ?? 0) + 1;
+      perNetwork.set(network, listed);
+      if (listed > MAX_LISTED_PER_NETWORK) continue;
+      const host = members.get(hostId)!.player.name;
+      open.push({ code, host, players: online.length, playing: match?.running ?? false });
+    }
+    open.sort((a, b) => Number(a.playing) - Number(b.playing));
+    return open.slice(0, MAX_OPEN_ROOMS);
+  }
+
+  private announce(room: Room): void {
+    sendRoom(room);
+    this.list.changed();
   }
 
   private enter(socket: HubSocket, player: Player, room: Room): void {
@@ -261,7 +301,7 @@ export class Rooms {
     room.visited.add(playerId);
     this.byPlayer.set(playerId, room);
     room.match?.setStatus(playerId, 'online');
-    announce(room);
+    this.announce(room);
     sendViews(room);
   }
 
@@ -274,13 +314,13 @@ export class Rooms {
     member.timers = [
       startTimer(() => {
         member.away = true;
-        if (room.hostId === player.playerId) announce(room);
+        if (room.hostId === player.playerId) this.announce(room);
       }, this.hostAwayMs),
       startTimer(() => this.leave(player), this.holdMs),
     ];
     room.match?.setStatus(player.playerId, 'offline');
     this.expireIfDeserted(room);
-    announce(room);
+    this.announce(room);
     sendViews(room);
 
     const network = widerNetwork(socket.data.address);
@@ -322,8 +362,8 @@ function chooseHost(room: Room): void {
   if (next) room.hostId = next.player.playerId;
 }
 
-/** Sends the room to everyone in it. Call after every change. */
-function announce(room: Room): void {
+/** Sends the room to everyone in it. */
+function sendRoom(room: Room): void {
   chooseHost(room);
   const { code, hostId, members, game } = room;
   const match = room.match?.info() ?? null;

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { controlNetwork, RECONNECT } from '../network';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 const players = (page: Page) => page.getByRole('list', { name: 'Players' }).getByRole('listitem');
 
@@ -10,7 +10,7 @@ test('a player who loses the connection in a room gets their place back', async 
   const [alice, bob] = await openPlayers(2);
   const network = await controlNetwork(alice);
   await alice.goto('./');
-  await alice.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(alice);
   await expect(players(alice)).toHaveCount(1);
   await bob.goto(alice.url());
   await expect(players(alice)).toHaveCount(2);
@@ -38,7 +38,7 @@ test('reloading keeps the place, and leaving while offline gives it up', async (
   const [alice, bob] = await openPlayers(2);
   const network = await controlNetwork(alice);
   await alice.goto('./');
-  await alice.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(alice);
   await expect(players(alice)).toHaveCount(1);
   await bob.goto(alice.url());
   await expect(players(bob)).toHaveCount(2);

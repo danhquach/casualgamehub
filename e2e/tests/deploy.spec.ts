@@ -1,5 +1,5 @@
 import { controlNetwork, RECONNECT } from '../network';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 test('while the server wakes up the page says so, then connects by itself', async ({
   openPlayers,
@@ -14,7 +14,7 @@ test('while the server wakes up the page says so, then connects by itself', asyn
 
   network.restore();
   await expect(status).toHaveText('Server: online', RECONNECT);
-  await expect(page.getByRole('button', { name: 'Create a room' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Join' })).toBeEnabled();
 });
 
 test('a page older than the server asks for a refresh', async ({ openPlayers }) => {
@@ -74,7 +74,7 @@ test('players in a room are warned before the server stops, and told what happen
     };
   });
   await page.goto('./');
-  await page.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(page);
   await expect(page.getByRole('heading', { name: /^Room / })).toBeVisible();
 
   send('42["closing",{"msLeft":90000}]');

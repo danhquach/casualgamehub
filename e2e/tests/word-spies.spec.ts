@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 const PHONE_WIDTHS = [320, 360];
 
@@ -22,8 +22,7 @@ interface Side {
 async function start(pages: Page[], more: 'watch' | 'Sun' = 'watch'): Promise<[Side, Side]> {
   const [host, ...guests] = pages;
   await host!.goto('./');
-  await button(host!, 'Create a room').click();
-  await host!.getByRole('combobox', { name: 'Game', exact: true }).selectOption('Word Spies');
+  await createRoom(host!, 'Word Spies');
   for (const [i, guest] of guests.entries()) {
     await guest.goto(host!.url());
     if (i > 2 && more === 'watch') await guest.getByLabel('Only watch').check();

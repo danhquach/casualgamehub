@@ -27,7 +27,7 @@ A browser hub where friends open a link, get a random name they can change, and 
 ```
 apps/
   server/         HTTP + sockets, identity, rooms, match runner
-  web/            hub UI: home, room lobby, game frame
+  web/            hub UI: home, page of a game, room lobby, game frame
 packages/
   protocol/       message schemas (zod) shared by client and server
   game-sdk/       GameModule contract, types, RNG interface
@@ -122,7 +122,10 @@ What building Sea Battle showed (#19):
 LOBBY --host starts--> PLAYING --outcome--> RESULTS --rematch / change game--> LOBBY
 ```
 
-- Room code: 6 characters, no look-alikes; share link `#/r/<CODE>` (hash route, because Pages has no server-side routing). Creating and joining share one rate limit.
+- Every game has a page, `#/g/<id>`, where players make a room for it or join one of its open rooms. A room moves to the list of another game when the host chooses that.
+- The list shows rooms with someone online and a free place: code, name of the host, number of players online and whether a match is played. Nothing else about a room is public. The ones that wait for players come first, then the newest, 50 at most, and 10 at most with hosts from one network (IPv4 address or IPv6 /48).
+- Whoever is on the page of a game gets a new list when it changes, once a second at most.
+- Room code: 6 characters, no look-alikes; share link `#/r/<CODE>` (hash route, because Pages has no server-side routing). Creating and joining share one rate limit. Asking for a list has its own.
 - The host picks the game and settings, starts, and can kick. If the host leaves or is offline for 60 s, the longest-present online player becomes host and stays host. A kicked player cannot join that room again.
 - Everyone online when a match starts gets a seat, except players who chose to only watch. With more players than the game allows, the match does not start until enough of them watch. Joining during a match means spectating until the next one.
 - A player who leaves during a match loses their seat; the match keeps their name.
