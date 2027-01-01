@@ -1,6 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 const button = (within: Page | Locator, name: string | RegExp) =>
   within.getByRole('button', { name, exact: true });
@@ -31,8 +31,7 @@ async function expectAccessible(...pages: Page[]) {
 async function start(game: string, pages: Page[]) {
   const [host, ...guests] = pages;
   await host!.goto('./');
-  await button(host!, 'Create a room').click();
-  await host!.getByRole('combobox', { name: 'Game', exact: true }).selectOption(game);
+  await createRoom(host!, game);
   for (const guest of guests) await guest.goto(host!.url());
   await pages.at(-1)!.getByLabel('Only watch').check();
   const players = host!.getByRole('list', { name: 'Players' }).getByRole('listitem');
@@ -63,9 +62,12 @@ test('the hub', async ({ openPlayers }) => {
   await expectAccessible(alice);
   await button(alice, 'Cancel').click();
 
-  await button(alice, 'Create a room').click();
+  await createRoom(alice, 'Poker');
+  await expect(alice.getByRole('heading', { name: /^Room/ })).toBeVisible();
+  await bob.goto('./#/g/poker');
+  await expect(bob.getByRole('button', { name: /^Join/ }).first()).toBeVisible();
+  await expectAccessible(bob);
   await bob.goto(alice.url());
-  await alice.getByRole('combobox', { name: 'Game', exact: true }).selectOption('Poker');
   await expect(bob.getByText('Poker')).toBeVisible();
   await expectAccessible(alice, bob);
   await bob.goto('./#/r/BCDFGH');
@@ -85,8 +87,7 @@ test('the pages when something is wrong', async ({ openPlayers }) => {
     send = (message) => client.send(message);
   });
   await alice.goto('./');
-  await button(alice, 'Create a room').click();
-  await alice.getByRole('combobox', { name: 'Game', exact: true }).selectOption('Sea Battle');
+  await createRoom(alice);
   await bob.goto(alice.url());
   await button(alice, 'Start').click();
   await expect(alice.getByRole('alert')).toContainText('The game cannot be shown.');
@@ -110,7 +111,7 @@ test('the pages when something is wrong', async ({ openPlayers }) => {
 test('what a screen reader gets in a room', async ({ openPlayers }) => {
   const [alice, bob] = await openPlayers(2);
   await alice.goto('./');
-  await button(alice, 'Create a room').click();
+  await createRoom(alice);
   // The focus moves to the new screen, so it is read.
   await expect(alice.getByRole('heading', { name: /^Room/ })).toBeFocused();
   await bob.goto(alice.url());

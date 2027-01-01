@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { controlNetwork } from '../network';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 const SIZE = 8;
 
@@ -12,8 +12,7 @@ const cells = (page: Page) => grid(page).getByRole('gridcell');
 async function start(pages: Page[]) {
   const [host, ...guests] = pages;
   await host!.goto('./');
-  await button(host!, 'Create a room').click();
-  await host!.getByRole('combobox', { name: 'Game', exact: true }).selectOption('Match-3 Battle');
+  await createRoom(host!, 'Match-3 Battle');
   for (const [i, guest] of guests.entries()) {
     await guest.goto(host!.url());
     if (i > 0) await guest.getByLabel('Only watch').check();

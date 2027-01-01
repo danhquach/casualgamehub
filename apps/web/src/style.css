@@ -170,6 +170,18 @@ html:has(.closing) {
   list-style: none;
 }
 
+.games a {
+  display: block;
+  height: 100%;
+  border-radius: 0.75rem;
+  color: inherit;
+}
+
+.host {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .picture {
   display: block;
   width: 100%;

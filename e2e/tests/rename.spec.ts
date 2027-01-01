@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 async function rename(page: Page, name: string) {
   await page.getByRole('button', { name: 'Change name' }).click();
@@ -17,7 +17,7 @@ test('everyone in the room sees a new name, and it survives a reload', async ({ 
   await rename(alice, '  Sam ');
   await expect(myName(alice)).toHaveText('Sam');
 
-  await alice.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(alice);
   await expect(names(alice)).toHaveText(['Sam']);
   await bob.goto(alice.url());
   await expect(names(bob)).toHaveCount(2);
@@ -34,7 +34,7 @@ test('everyone in the room sees a new name, and it survives a reload', async ({ 
 test('HTML in a name is shown as text', async ({ openPlayers }) => {
   const [alice, bob] = await openPlayers(2);
   await alice.goto('./');
-  await alice.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(alice);
   await expect(names(alice)).toHaveCount(1);
   await bob.goto(alice.url());
 

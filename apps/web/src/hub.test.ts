@@ -18,6 +18,8 @@ const room = (code: string): Room => ({
   match: null,
 });
 
+const poker = { id: 'poker', config: { time: 30 } };
+
 interface Request {
   name: ClientMessage;
   data: unknown;
@@ -100,13 +102,13 @@ test('after a lost connection, keeps showing the room and joins it again', async
   socket.emit('room', room('BCDFGH'));
   await answer('joinRoom', ok());
   socket.drop();
-  expect(last()).toEqual({ status: 'reconnecting', me, room: room('BCDFGH'), view: null, problem: null, closesAt: null });
+  expect(last()).toEqual({ status: 'reconnecting', me, room: room('BCDFGH'), view: null, openRooms: null, problem: null, closesAt: null });
   socket.emit('connect_error');
   expect(last()).toMatchObject({ status: 'reconnecting' });
 
   socket.connect();
   await sayHello();
-  expect(last()).toEqual({ status: 'online', me, room: room('BCDFGH'), view: null, problem: null, closesAt: null });
+  expect(last()).toEqual({ status: 'online', me, room: room('BCDFGH'), view: null, openRooms: null, problem: null, closesAt: null });
   expect(socket.requests).toMatchObject([{ name: 'joinRoom', data: { code: 'BCDFGH' } }]);
 });
 
@@ -180,14 +182,14 @@ test('with a server of another version, asks for a refresh and stops', async () 
   expect(states.at(-1)).toEqual({ status: 'outdated', lostRoom: false });
   expect(socket.connected).toBe(false);
   expect(localStorage.getItem('hub.token')).toBeNull();
-  expect(await hub.createRoom()).toBeNull();
+  expect(await hub.createRoom(poker)).toBeNull();
 });
 
 test('sends nothing while reconnecting', async () => {
   const { hub } = await start();
   socket.drop();
   expect(await hub.rename('Sam')).toBe(false);
-  expect(await hub.createRoom()).toBeNull();
+  expect(await hub.createRoom(poker)).toBeNull();
   hub.goTo('BCDFGH');
   hub.goTo(null);
   expect(socket.requests).toEqual([]);
@@ -218,7 +220,7 @@ test('going elsewhere while reconnecting clears the old problem', async () => {
   await answer('joinRoom', error('room_not_found'));
   socket.drop();
   hub.goTo('GHJKMN');
-  expect(last()).toEqual({ status: 'reconnecting', me, room: null, view: null, problem: null, closesAt: null });
+  expect(last()).toEqual({ status: 'reconnecting', me, room: null, view: null, openRooms: null, problem: null, closesAt: null });
 });
 
 test('an answer to an earlier leave does not hide a later one that got lost', async () => {
@@ -276,8 +278,8 @@ test('going to the room again tries again only after a problem', async () => {
 
 test('a created room is joined already', async () => {
   const { hub, last } = await start();
-  const created = hub.createRoom();
-  expect(await hub.createRoom()).toBeNull(); // A double click.
+  const created = hub.createRoom(poker);
+  expect(await hub.createRoom(poker)).toBeNull(); // A double click.
   socket.emit('room', room('BCDFGH'));
   await answer('createRoom', ok({ code: 'BCDFGH' }));
 
@@ -287,15 +289,78 @@ test('a created room is joined already', async () => {
   expect(last()).toMatchObject({ room: room('BCDFGH'), problem: null });
 });
 
+test('the rooms of a game are asked for again on a new connection, and never mixed up', async () => {
+  const { hub, last } = await start();
+  const rooms = [{ code: 'BCDFGH', host: 'Calm Fox', players: 1, playing: false }];
+  hub.watchRooms('poker');
+  hub.watchRooms('poker');
+  await answer('watchRooms', ok());
+  expect(socket.requests).toEqual([]);
+  socket.emit('openRooms', { gameId: 'poker', rooms });
+  expect(last()).toMatchObject({ openRooms: rooms });
+  socket.emit('openRooms', { gameId: 'poker', rooms: [{ ...rooms[0], token: 'x' }] });
+  socket.emit('openRooms', { gameId: 'sea-battle', rooms: [] });
+  expect(last()).toMatchObject({ openRooms: rooms });
+
+  socket.drop();
+  socket.connect();
+  await sayHello();
+  expect(socket.requests).toMatchObject([{ name: 'watchRooms', data: { gameId: 'poker' } }]);
+  await answer('watchRooms', ok());
+  hub.watchRooms(null);
+  expect(last()).toMatchObject({ openRooms: null });
+  await answer('watchRooms', ok());
+  socket.emit('openRooms', { gameId: 'poker', rooms });
+  expect(last()).toMatchObject({ openRooms: null });
+});
+
+test('asks again for the rooms after a moment when the server refused', async () => {
+  const { hub } = await start();
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  hub.watchRooms('poker');
+  await answer('watchRooms', error('rate_limited'));
+  vi.advanceTimersByTime(2000);
+  await answer('watchRooms', ok());
+  vi.advanceTimersByTime(5000);
+  vi.useRealTimers();
+  expect(socket.requests).toEqual([]);
+});
+
+test('a problem with creating a room stays on the page of that game', async () => {
+  const { hub, last } = await start();
+  hub.watchRooms('poker');
+  await answer('watchRooms', ok());
+  const created = hub.createRoom(poker);
+  expect(socket.requests).toMatchObject([{ data: { game: poker } }]);
+  await answer('createRoom', error('rate_limited'));
+  expect(await created).toBeNull();
+  expect(last()).toMatchObject({ problem: 'rate_limited' });
+  hub.watchRooms('sea-battle');
+  expect(last()).toMatchObject({ problem: null });
+});
+
 test('a late answer to creating a room does not pull the player into it', async () => {
   const { hub } = await start();
-  const created = hub.createRoom();
+  const created = hub.createRoom(poker);
   hub.goTo('GHJKMN');
   hub.goTo(null);
   await answer('createRoom', ok({ code: 'BCDFGH' }));
 
   expect(await created).toBeNull();
   expect(socket.requests.map(({ name }) => name)).toEqual(['joinRoom', 'leaveRoom']);
+});
+
+test('a player who goes to another page while the room is made is not pulled into it', async () => {
+  const { hub, last } = await start();
+  hub.watchRooms('poker');
+  await answer('watchRooms', ok());
+  const created = hub.createRoom(poker);
+  hub.watchRooms('sea-battle');
+  await answer('createRoom', ok({ code: 'BCDFGH' }));
+  expect(await created).toBeNull();
+  // The server must not keep them in it.
+  expect(socket.requests.map(({ name }) => name)).toEqual(['leaveRoom', 'watchRooms']);
+  expect(last()).toMatchObject({ problem: null });
 });
 
 test('a late problem with a room the player left is not shown', async () => {

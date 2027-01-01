@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { roomFromHash } from './room-route';
+import { gameFromHash, roomFromHash } from './room-route';
 
 test.each([
   ['#/r/BCDFGH', 'BCDFGH'],
@@ -14,4 +14,15 @@ test.each([
   ['#/x/BCDFGH', null],
 ])('the hash %j gives %j', (hash, code) => {
   expect(roomFromHash(hash)).toBe(code);
+});
+
+test.each([
+  ['#/g/sea-battle', 'sea-battle'],
+  ['#/g/%3Cb%3E', '%3Cb%3E'],
+  ['', null],
+  ['#/g/', null],
+  ['#/g/poker/more', null],
+  ['#/r/BCDFGH', null],
+])('the hash %j is of the game %j', (hash, id) => {
+  expect(gameFromHash(hash)).toBe(id);
 });

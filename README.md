@@ -12,9 +12,11 @@ It is free, runs in the browser on phones and computers, and needs no account. I
 
 ## How to play
 
-1. Choose **Create a room** and send the link or the six-character code to your friends.
-2. The host chooses a game and its settings, and starts. Everyone else can play or only watch.
+1. Choose a game, then **Create a room**, or join one of the open rooms. You can also send the link or the six-character code to your friends.
+2. The host chooses the settings, and starts. Everyone else can play or only watch.
 3. After a match, the host starts a rematch or changes the game.
+
+Everyone can see and join the open rooms of a game.
 
 If you lose the connection or reload the page, you have 10 minutes to come back to your place. The match goes on meanwhile, so you may miss turns.
 

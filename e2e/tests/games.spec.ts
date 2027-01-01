@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 const players = (page: Page) => page.getByRole('list', { name: 'Players' }).getByRole('listitem');
 const start = (page: Page) => page.getByRole('button', { name: 'Start' });
@@ -9,8 +9,7 @@ const title = (page: Page, name: string | RegExp) => page.getByRole('heading', {
 /** The first player makes a room and chooses the game, the others join. */
 async function chooseGame([host, ...guests]: Page[]) {
   await host!.goto('./');
-  await host!.getByRole('button', { name: 'Create a room' }).click();
-  await host!.getByRole('combobox', { name: 'Game', exact: true }).selectOption('Sea Battle');
+  await createRoom(host!);
   for (const [i, guest] of guests.entries()) {
     await guest.goto(host!.url());
     await expect(players(host!)).toHaveCount(i + 2);
@@ -20,12 +19,10 @@ async function chooseGame([host, ...guests]: Page[]) {
 test('the host chooses the game and settings, and everyone sees them', async ({ openPlayers }) => {
   const [alice, bob] = await openPlayers(2);
   await alice.goto('./');
-  await alice.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(alice);
   await expect(players(alice)).toHaveCount(1);
   await bob.goto(alice.url());
-  await expect(bob.getByText('The host is choosing a game.')).toBeVisible();
-
-  await alice.getByRole('combobox', { name: 'Game', exact: true }).selectOption('Sea Battle');
+  // The game of the page where the room was made.
   await expect(bob.getByText('Time for each shot: 1 minute')).toBeVisible();
   await alice.getByRole('combobox', { name: 'Time for each shot' }).selectOption('30 seconds');
   await expect(bob.getByText('Time for each shot: 30 seconds')).toBeVisible();

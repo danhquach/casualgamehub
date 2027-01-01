@@ -1,12 +1,12 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 const players = (page: Page) => page.getByRole('list', { name: 'Players' }).getByRole('listitem');
 
 /** Creates a room and gives its code. */
-async function createRoom(page: Page): Promise<string> {
+async function openRoom(page: Page): Promise<string> {
   await page.goto('./');
-  await page.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(page);
   const heading = page.getByRole('heading', { name: /^Room / });
   await expect(heading).toHaveText(/^Room [A-Z0-9]{6}$/);
   return (await heading.innerText()).replace('Room ', '');
@@ -16,7 +16,7 @@ test('players join by code and by link, and everyone sees who is there', async (
   openPlayers,
 }) => {
   const [alice, bob, carol] = await openPlayers(3);
-  const code = await createRoom(alice);
+  const code = await openRoom(alice);
   await expect(alice).toHaveURL(new RegExp(`#/r/${code}$`));
   await expect(players(alice)).toHaveCount(1);
 
@@ -38,7 +38,7 @@ test('players join by code and by link, and everyone sees who is there', async (
 
 test('back and forward leave and rejoin the room', async ({ openPlayers }) => {
   const [alice, bob] = await openPlayers(2);
-  const code = await createRoom(alice);
+  const code = await openRoom(alice);
   await bob.goto('./');
   await bob.goto(`./#/r/${code}`);
   await expect(players(alice)).toHaveCount(2);
@@ -52,7 +52,7 @@ test('back and forward leave and rejoin the room', async ({ openPlayers }) => {
 
 test('going straight from one room to another moves the player', async ({ openPlayers }) => {
   const [alice, bob, carol] = await openPlayers(3);
-  const [first, second] = [await createRoom(alice), await createRoom(bob)];
+  const [first, second] = [await openRoom(alice), await openRoom(bob)];
   await carol.goto(`./#/r/${first}`);
   await expect(players(alice)).toHaveCount(2);
 
@@ -69,7 +69,7 @@ for (const code of ['BCDFGH', 'nope', '%3Cimg%20src=x%3E']) {
     await expect(page.getByRole('alert')).toContainText('This room does not exist');
 
     await page.getByRole('button', { name: 'Back to home' }).click();
-    await expect(page.getByRole('button', { name: 'Create a room' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Choose a game' })).toBeVisible();
     await expect(page.getByRole('alert')).toBeHidden();
   });
 }

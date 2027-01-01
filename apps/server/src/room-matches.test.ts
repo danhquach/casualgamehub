@@ -6,6 +6,7 @@ import {
   type ChosenGame,
   type ClientData,
   type ClientMessage,
+  type OpenRoom,
   type Player,
   type Room,
 } from '@hub/protocol';
@@ -87,6 +88,23 @@ test('the host chooses a game, and everyone sees it', async () => {
   await vi.waitFor(() => expect(bob.room().game).toEqual(COUNTER));
   expect(await alice.send('chooseGame', { game: null })).toBe('ok');
   await vi.waitFor(() => expect(bob.room().game).toBeNull());
+});
+
+test('the list of rooms says when a match starts, and when a move ends it', async () => {
+  const { url, all } = await roomOf(2);
+  const [alice, bob] = all as [Visitor, Visitor];
+  const visitor = await visit(url);
+  let list: OpenRoom[] = [];
+  visitor.client.on('openRooms', ({ rooms }) => (list = rooms));
+  await visitor.send('watchRooms', { gameId: 'counter' });
+  await alice.send('chooseGame', { game: COUNTER });
+  await alice.send('startMatch', {});
+  await vi.waitFor(() => expect(list).toMatchObject([{ players: 2, playing: true }]), 3000);
+  for (let i = 0; i < 20 && alice.room().match?.status !== 'over'; i++) {
+    await alice.add(3);
+    await bob.add(3);
+  }
+  await vi.waitFor(() => expect(list).toMatchObject([{ players: 2, playing: false }]), 3000);
 });
 
 test('only the host chooses and starts', async () => {

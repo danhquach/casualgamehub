@@ -1,18 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
+import { defaultConfig, type GameManifest } from '@hub/game-sdk';
 import { TimeLeft } from '@hub/game-sdk/ui';
+import { games } from '@hub/registry';
 import { ConnectionStatus } from './ConnectionStatus';
+import { GamePage } from './GamePage';
 import { Home } from './Home';
 import { connectToHub, type Hub, type HubState } from './hub';
 import { Logo } from './Logo';
 import { Me } from './Me';
-import { openRoom, useRoomCode } from './room-route';
+import { gameFromHash, openRoom, roomFromHash, useHash } from './room-route';
 import { RoomPage } from './RoomPage';
 import { Title } from './Title';
 
 export function App() {
   const [state, setState] = useState<HubState>({ status: 'connecting' });
   const hub = useRef<Hub>(null);
-  const code = useRoomCode();
+  const hash = useHash();
+  const code = roomFromHash(hash);
+  const game = games.find(({ id }) => id === gameFromHash(hash));
 
   useEffect(() => {
     const connection = connectToHub(setState);
@@ -22,9 +27,10 @@ export function App() {
 
   // After the effect above, so there is a connection to use.
   useEffect(() => hub.current?.goTo(code), [code]);
+  useEffect(() => hub.current?.watchRooms(game?.id ?? null), [game]);
 
-  async function createRoom() {
-    const created = await hub.current?.createRoom();
+  async function createRoom(game: GameManifest) {
+    const created = await hub.current?.createRoom({ id: game.id, config: defaultConfig(game) });
     if (created) openRoom(created);
   }
 
@@ -85,7 +91,17 @@ export function App() {
             onRename={async (name) => (await hub.current?.rename(name)) ?? false}
           />
           {code === null ? (
-            <Home problem={state.problem} onCreate={() => void createRoom()} />
+            game ? (
+              <GamePage
+                key={game.id}
+                game={game}
+                rooms={state.openRooms}
+                problem={state.problem}
+                onCreate={() => void createRoom(game)}
+              />
+            ) : (
+              <Home />
+            )
           ) : (
             <RoomPage
               key={code}

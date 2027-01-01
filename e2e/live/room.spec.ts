@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 const players = (page: Page) => page.getByRole('list', { name: 'Players' }).getByRole('listitem');
 
@@ -15,7 +15,7 @@ async function openHub(page: Page, address: string) {
 test('two players meet in a room', async ({ openPlayers }) => {
   const [alice, bob] = await openPlayers(2);
   await openHub(alice, './');
-  await alice.getByRole('button', { name: 'Create a room' }).click();
+  await createRoom(alice);
   await expect(players(alice)).toHaveCount(1);
 
   await openHub(bob, alice.url());

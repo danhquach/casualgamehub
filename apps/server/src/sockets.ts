@@ -89,6 +89,9 @@ export interface Metrics {
   errors: Record<string, number>;
 }
 
+/** For asking for the open rooms of a game. */
+const LIST_LIMIT: RateLimit = { burst: 10, perSecond: 1 };
+
 export const MAX_PAYLOAD_BYTES = 16 * 1024;
 
 type Limits = Required<
@@ -106,6 +109,7 @@ function createHandlers(
   const renameLimiter = limiterPerConnection(renameLimit);
   const setupLimiter = limiterPerConnection(setupLimit);
   const reportLimiter = limiterPerConnection(reportLimit);
+  const listLimiter = limiterPerConnection(LIST_LIMIT);
 
   function limitRooms(socket: HubSocket) {
     const allowed =
@@ -125,10 +129,17 @@ function createHandlers(
       rooms.update(me);
       return { me };
     },
-    createRoom: (socket) => {
+    createRoom: (socket, { game }) => {
       const player = identities.playerOf(socket);
       limitRooms(socket);
-      return { code: rooms.create(socket, player) };
+      return { code: rooms.create(socket, player, game) };
+    },
+    watchRooms: (socket, { gameId }) => {
+      // Looking away always works, and costs nothing.
+      if (gameId !== null && !listLimiter(socket).take()) throw new HubError('rate_limited');
+      identities.playerOf(socket);
+      rooms.watchRooms(socket, gameId);
+      return {};
     },
     joinRoom: (socket, { code }) => {
       const player = identities.playerOf(socket);

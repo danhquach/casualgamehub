@@ -63,6 +63,14 @@ export const test = base.extend<Fixtures>({
   },
 });
 
+/** From the home page to a new room of a game. */
+export async function createRoom(page: Page, game = 'Sea Battle'): Promise<void> {
+  await page.getByRole('link', { name: game }).click();
+  await page.getByRole('button', { name: 'Create a room' }).click();
+  // So the address is the link to the room.
+  await expect(page).toHaveURL(/#\/r\//);
+}
+
 /** Goes to the next control. In Safari on a Mac, Tab alone skips buttons unless a setting is on. */
 export async function pressTab(page: Page): Promise<void> {
   const isSafari = page.context().browser()!.browserType().name() === 'webkit';

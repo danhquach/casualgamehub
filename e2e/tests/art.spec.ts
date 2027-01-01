@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '../players';
+import { createRoom, expect, test } from '../players';
 
 /** The name before the hash, which can have a hyphen itself. */
 const ART = /assets\/([a-z]+)-[\w-]{8}\.webp$/;
@@ -28,8 +28,7 @@ test('the art of a game loads only when it is opened', async ({ openPlayers }) =
     expect(await picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   }
 
-  await alice.getByRole('button', { name: 'Create a room' }).click();
-  await alice.getByRole('combobox', { name: 'Game', exact: true }).selectOption('Sea Battle');
+  await createRoom(alice);
   await bob.goto(alice.url());
   await alice.getByRole('button', { name: 'Start' }).click();
   await expect(alice.getByRole('grid', { name: 'Your ships' })).toBeVisible();
