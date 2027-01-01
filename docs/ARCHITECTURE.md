@@ -197,6 +197,6 @@ Naming: this repo is public, so every game uses an original name, art and word l
 |---|---|
 | Secrets leak to a client | `viewFor` as single exit, plus the no-leak contract test |
 | Contract does not fit later games | Built alongside Sea Battle; reviewed before the second game starts |
-| Deploy kills live games | Accepted in v1; the old server warns players and goes on for up to 5 minutes while someone is in a room. State is JSON, so persistence can be added later |
+| Deploy kills live games | Accepted in v1; a deploy waits until no match is running, 30 minutes at most. A match that starts while the new server is built is cut off. State is JSON, so persistence can be added later |
 | Match-3 feels laggy | Animate the swap immediately, reconcile with the server; measured in its own ticket |
 | Render sleeps when idle | WebSocket messages count as traffic, so active games stay up; the client shows a "waking up the server" screen |

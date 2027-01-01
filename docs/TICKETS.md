@@ -371,7 +371,7 @@ Know the limits before inviting people.
 
 - [ ] A script simulates 50 rooms with 4 players each; latency and memory results are recorded
 - [ ] No memory growth after rooms are created and deleted repeatedly
-- [ ] Shutdown warns players before a deploy; clients show a clear message when a room is gone
+- [ ] A deploy waits until no match is running, 30 minutes at most; clients show a clear message when a room is gone
 
 ### #31 Security pass
 
