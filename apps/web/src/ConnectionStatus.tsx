@@ -29,7 +29,7 @@ export function ConnectionStatus({ status }: { status: Status }) {
   }, []);
 
   return (
-    <p role="status" className="muted">
+    <p role="status" className={`muted server ${status}`}>
       {statusText(status, waitedMs)}
     </p>
   );
