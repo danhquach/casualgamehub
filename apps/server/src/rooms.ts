@@ -5,6 +5,7 @@ import {
   MAX_ROOM_PLAYERS,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
+  type Avatar,
   type ChosenGame,
   type ClientData,
   type OpenRoom,
@@ -15,6 +16,7 @@ import { HubError } from './hub-error';
 import { Log } from './log';
 import { Match, type Game } from './match';
 import { hashPassword, isPassword, type PasswordHash } from './password';
+import { freeAvatar, withAvatar } from './random-player';
 import { RoomList } from './room-list';
 import type { HubSocket } from './sockets';
 import { uniqueName } from './unique-name';
@@ -23,7 +25,7 @@ import { uniqueName } from './unique-name';
 const MAX_LISTED_PER_NETWORK = 10;
 
 interface Member {
-  /** With a name that is unique in the room, so it can differ from the player's own. */
+  /** With a name and an animal that are unique in the room, so they can differ from the own ones. */
   player: Player;
   /** Null while the player is offline. */
   socket: HubSocket | null;
@@ -42,8 +44,8 @@ interface Room {
   hostId: string;
   /** The networks offline players were on. By player id, longest offline first. */
   offline: Map<string, string>;
-  /** Ids of everyone who has been in the room. */
-  visited: Set<string>;
+  /** The animal of everyone who has been in the room, by player id. */
+  visited: Map<string, Avatar>;
   /** Ids of players who may not come back. */
   kicked: Set<string>;
   /** What new players have to know. */
@@ -124,7 +126,7 @@ export class Rooms {
       members: new Map(),
       hostId: player.playerId,
       offline: new Map(),
-      visited: new Set(),
+      visited: new Map(),
       kicked: new Set(),
       password: password === null ? null : hashPassword(password),
       game,
@@ -184,7 +186,7 @@ export class Rooms {
     const member = room?.members.get(player.playerId);
     if (!room || !member) return;
     const { name } = member.player;
-    member.player = withUniqueName(room, player);
+    member.player = uniqueIn(room, player);
     if (member.player.name === name) return;
     room.match?.update(member.player);
     this.announce(room);
@@ -317,14 +319,15 @@ export class Rooms {
     const member = room.members.get(playerId);
     member?.timers.forEach(clearTimeout);
     room.offline.delete(playerId);
+    const entering = member?.player ?? uniqueIn(room, player);
     // Setting an existing key keeps the player's position.
     room.members.set(playerId, {
-      player: member?.player ?? withUniqueName(room, player),
+      player: entering,
       socket,
       watching: member?.watching ?? false,
       timers: [],
     });
-    room.visited.add(playerId);
+    room.visited.set(playerId, entering.avatar);
     this.byPlayer.set(playerId, room);
     room.match?.setStatus(playerId, 'online');
     this.announce(room);
@@ -370,13 +373,15 @@ function startTimer(callback: () => void, ms: number): NodeJS.Timeout {
   return setTimeout(callback, ms).unref();
 }
 
-function withUniqueName({ members }: Room, player: Player): Player {
-  const others = [...members.values()].filter((other) => other.player.playerId !== player.playerId);
-  const name = uniqueName(
-    player.name,
-    others.map((other) => other.player.name),
-  );
-  return { ...player, name };
+/** With a name and an animal that nobody else in the room has. Keeps the animal from last time. */
+function uniqueIn({ members, visited }: Room, player: Player): Player {
+  const others = [...members.values()]
+    .map((member) => member.player)
+    .filter(({ playerId }) => playerId !== player.playerId);
+  const taken = new Set(others.map(({ avatar }) => avatar));
+  const wanted = visited.get(player.playerId) ?? player.avatar;
+  const unique = withAvatar(player, taken.has(wanted) ? freeAvatar(taken) : wanted);
+  return { ...unique, name: uniqueName(unique.name, others.map(({ name }) => name)) };
 }
 
 /** If the host left or is away, makes the longest-present online player host. */

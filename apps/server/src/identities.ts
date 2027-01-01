@@ -48,7 +48,8 @@ export class Identities {
   /** Gives the player with the new name. */
   rename(socket: HubSocket, name: string): Player {
     const identity = this.identityOf(socket);
-    identity.player = { ...identity.player, name };
+    // The same name is still a random one, if it was.
+    if (name !== identity.player.name) identity.player = { ...identity.player, name };
     return identity.player;
   }
 
