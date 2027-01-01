@@ -42,7 +42,7 @@ test('HTML in a name is shown as text', async ({ openPlayers }) => {
   await rename(alice, html);
   for (const page of [alice, bob]) {
     await expect(names(page).first()).toHaveText(html);
-    await expect(page.locator('img')).toHaveCount(0);
+    await expect(page.locator('img[src="x"]')).toHaveCount(0);
     await expect(page).toHaveTitle('Casual Game Hub');
   }
 });

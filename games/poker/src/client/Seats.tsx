@@ -1,6 +1,6 @@
 import type { SeatId, SeatInfo } from '@hub/game-sdk';
 import type { PlayerView, View } from '../view.ts';
-import { Cards, HiddenCards } from './Cards.tsx';
+import { Cards, Chips, HiddenCards } from './Cards.tsx';
 import { chipsText, didText, placeText } from './text.ts';
 
 interface Props {
@@ -30,7 +30,15 @@ export function Seats({ view, mySeat, seats }: Props) {
           {notes.length > 0 && <span className="muted"> ({notes.join(', ')})</span>}
         </p>
         {seat === button && <p className="poker-dealer">Dealer</p>}
-        <p>{place === null ? `${chipsText(stack)} chips` : placeText(place)}</p>
+        <p>
+          {place === null ? (
+            <>
+              <Chips /> {chipsText(stack)} chips
+            </>
+          ) : (
+            placeText(place)
+          )}
+        </p>
         {inHand && (cards ? <Cards cards={cards} label={`Cards of ${name}`} /> : <HiddenCards />)}
         {inHand && category && <p>{category}</p>}
         {turn !== null && place === null && <p>{didText(player) || '\u{a0}'}</p>}

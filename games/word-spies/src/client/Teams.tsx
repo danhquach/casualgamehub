@@ -1,5 +1,6 @@
 import type { SeatId, SeatInfo } from '@hub/game-sdk';
 import { spymasterOf, TEAMS, type Role, type Team, type View } from '../view.ts';
+import { Sign } from './Sign.tsx';
 import { KIND_TEXT, remainingText } from './text.ts';
 
 interface Props {
@@ -60,7 +61,7 @@ export function Teams({ view, mySeat, seats, onJoin }: Props) {
         {TEAMS.map((team) => (
           <section key={team} className={`word-spies-team ${team}`} aria-label={KIND_TEXT[team]}>
             <h3>
-              {KIND_TEXT[team]}
+              <Sign kind={team} /> {KIND_TEXT[team]}
               {turn === team && <span className="word-spies-turn"> ▶ on turn</span>}
             </h3>
             {!setup && <p>{remainingText(remaining[team])}</p>}

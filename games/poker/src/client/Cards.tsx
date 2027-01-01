@@ -21,6 +21,11 @@ export function Cards({ cards, label }: { cards: readonly number[]; label: strin
   );
 }
 
+/** Only for the eye: how many chips is next to it. */
+export function Chips() {
+  return <span className="poker-chips" aria-hidden />;
+}
+
 /** The two cards of someone else. */
 export function HiddenCards() {
   return (

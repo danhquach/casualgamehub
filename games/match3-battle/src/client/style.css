@@ -123,7 +123,8 @@
   aspect-ratio: 1;
   border-radius: 0.5rem;
   outline: 1px solid var(--line);
-  background: #20232d;
+  /* A square for each gem. */
+  background: repeating-conic-gradient(#2e3445 0 25%, #20232d 0 50%) 0 0 / 25% 25%;
 }
 
 .match3-battle-gems {
@@ -155,13 +156,13 @@
   place-items: center;
   width: 100%;
   height: 100%;
-  padding: 10%;
+  padding: 5%;
 }
 
-.match3-battle-gem svg {
+.match3-battle-gem span {
   width: 100%;
   height: 100%;
-  fill: var(--gem);
+  background: center / contain no-repeat;
 }
 
 .match3-battle-gems .match3-battle-gem {
@@ -175,41 +176,42 @@
   opacity: 0;
 }
 
-.match3-battle-gem.triangle {
-  --gem: #ff7a66;
+.match3-battle-gem.triangle span {
+  background-image: url('./art/triangle.webp');
 }
 
-.match3-battle-gem.star {
-  --gem: #ffd23f;
+.match3-battle-gem.star span {
+  background-image: url('./art/star.webp');
 }
 
-.match3-battle-gem.diamond {
-  --gem: #c39bff;
+.match3-battle-gem.diamond span {
+  background-image: url('./art/diamond.webp');
 }
 
-.match3-battle-gem.hexagon {
-  --gem: #63d98d;
+.match3-battle-gem.hexagon span {
+  background-image: url('./art/hexagon.webp');
 }
 
-.match3-battle-gem.heart {
-  --gem: #ff9ccb;
+.match3-battle-gem.heart span {
+  background-image: url('./art/heart.webp');
 }
 
-.match3-battle-gem.shield {
-  --gem: #66b5ff;
+.match3-battle-gem.shield span {
+  background-image: url('./art/shield.webp');
 }
 
 /* A block of ice around the gem. */
 .match3-battle-gem.frozen {
   border: 2px solid #e6f6ff;
   border-radius: 20%;
-  background: repeating-linear-gradient(135deg, #5b7f99 0 3px, #3d5a70 3px 6px);
+  background: repeating-linear-gradient(135deg, #9fd0ea 0 3px, #6fa9c9 3px 6px);
+  padding: 14%;
 }
 
 .match3-battle details .match3-battle-gem {
   width: 2rem;
   height: 2rem;
-  padding: 0.25rem;
+  padding: 0.125rem;
   border-radius: 0.25rem;
 }
 

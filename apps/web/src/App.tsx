@@ -3,6 +3,7 @@ import { TimeLeft } from '@hub/game-sdk/ui';
 import { ConnectionStatus } from './ConnectionStatus';
 import { Home } from './Home';
 import { connectToHub, type Hub, type HubState } from './hub';
+import { Logo } from './Logo';
 import { Me } from './Me';
 import { openRoom, useRoomCode } from './room-route';
 import { RoomPage } from './RoomPage';
@@ -30,7 +31,7 @@ export function App() {
   if (state.status === 'replaced') {
     return (
       <main>
-        <h1>Casual Game Hub</h1>
+        <Logo />
         <div className="card">
           <Title>You are playing in another tab</Title>
           <button type="button" className="main" onClick={() => hub.current?.reconnect()}>
@@ -44,7 +45,7 @@ export function App() {
   if (state.status === 'outdated') {
     return (
       <main>
-        <h1>Casual Game Hub</h1>
+        <Logo />
         <div className="card">
           <Title>{state.lostRoom ? 'Your room is gone' : 'There is a new version'}</Title>
           <p>
@@ -65,7 +66,7 @@ export function App() {
 
   return (
     <main>
-      <h1>Casual Game Hub</h1>
+      <Logo />
       <ConnectionStatus key={state.status} status={state.status} />
       {room && 'closesAt' in state && state.closesAt !== null && (
         <section className="card closing">

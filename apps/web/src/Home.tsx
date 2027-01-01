@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ROOM_CODE_LENGTH, roomCodeSchema, type ErrorCode } from '@hub/protocol';
 import { games } from '@hub/registry';
+import { GamePicture } from './GamePicture';
 import { Problem } from './Problem';
 import { openRoom } from './room-route';
 import { Title } from './Title';
@@ -44,9 +45,10 @@ export function Home({ problem, onCreate }: Props) {
       </section>
       <section className="card">
         <h2>Games</h2>
-        <ul>
+        <ul className="games" role="list">
           {games.map(({ id, name, minPlayers: min, maxPlayers: max }) => (
             <li key={id}>
+              <GamePicture id={id} />
               {name}, for {min === max ? min : `${min} to ${max}`} players
             </li>
           ))}

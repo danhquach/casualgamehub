@@ -34,9 +34,9 @@ All in `games/registry`:
 1. `package.json`: add `"@hub/my-game": "workspace:*"` to the dependencies, then run `pnpm install`.
 2. `src/index.ts`: add its manifest.
 3. `src/server.ts`: add its rules.
-4. `src/client.ts`: add its screen, under its id.
+4. `src/client.ts`: add its screen and its picture, under its id.
 
-A test checks that the three lists match. Now `pnpm dev` shows the game in every room.
+The picture is `src/client/art/picture.webp` of the game, 480 by 360 pixels, and `package.json` of the game exports it as `./picture.webp`, like in the other games. A test checks that the lists match. Now `pnpm dev` shows the game in every room.
 
 ## 3. Write the rules
 
@@ -56,7 +56,8 @@ A test checks that the three lists match. Now `pnpm dev` shows the game in every
   - colours: `--card`, `--text`, `--muted`, `--line`, `--accent`, `--on-accent`, `--good`, `--bad`
   - classes: `row`, `field`, `main` (the most important button), `muted`
 - Start every selector of your own with the class of the game.
-- Never rely on colour alone. Say in words what happens, in an element with `aria-live="polite"`.
+- Art goes into `src/client/art` and is used in `style.css`, so it loads with the game. Say in [ART.md](ART.md) where it is from, and keep to its rules.
+- Never rely on colour or art alone. Say in words what happens, in an element with `aria-live="polite"`.
 - Everything works by keyboard. Use `aria-disabled` for a button that is only off for a moment: `disabled` takes the focus away.
 - It fits a screen 320 pixels wide, and things to tap are at least 24 pixels.
 - `mySeat` is null for a spectator.

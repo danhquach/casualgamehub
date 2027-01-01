@@ -6,19 +6,15 @@ import {
   type Clue,
   type Kind,
   type Player,
-  type Team,
   type View,
 } from '../view.ts';
 
-/** With a sign for each, so nobody needs to tell the colours apart. */
 export const KIND_TEXT: Readonly<Record<Kind, string>> = {
-  sun: '☀\u{fe0e} Sun',
-  moon: '☾ Moon',
-  neutral: '○ nobody',
-  assassin: '✕ assassin',
+  sun: 'Sun',
+  moon: 'Moon',
+  neutral: 'nobody',
+  assassin: 'assassin',
 };
-
-const NAME: Readonly<Record<Team, string>> = { sun: 'Sun', moon: 'Moon' };
 
 const count = (number: number, one: string, more: string) => `${number} ${number === 1 ? one : more}`;
 
@@ -36,8 +32,8 @@ export function lastGuessText({ clues, cards }: View): string {
       ? 'the assassin'
       : kind === 'neutral'
         ? 'nobody special'
-        : `an agent of ${NAME[kind!]}`;
-  return `${NAME[clue.team]} chose “${word}”: ${what}.`;
+        : `an agent of ${KIND_TEXT[kind!]}`;
+  return `${KIND_TEXT[clue.team]} chose “${word}”: ${what}.`;
 }
 
 /** What happens now, seen by `me`, who is null for a spectator. */
@@ -52,7 +48,7 @@ export function statusText(view: View, me: Player | null): string {
   if (phase === 'guess') {
     const clue = `The clue is ${clueText(clues.at(-1)!)}.`;
     const left = `${count(guessesLeft, 'guess', 'guesses')} left`;
-    if (!mine) return `${NAME[turn]} is guessing. ${clue} ${left}.`;
+    if (!mine) return `${KIND_TEXT[turn]} is guessing. ${clue} ${left}.`;
     return me.role === 'guesser'
       ? `Your turn. ${clue} Choose a card, ${left}.`
       : `Your team is guessing. ${clue} ${left}.`;
@@ -60,9 +56,9 @@ export function statusText(view: View, me: Player | null): string {
   if (!spymasterOf(players, turn)) {
     return mine
       ? 'Your team has no spymaster. One of you has to take over.'
-      : `${NAME[turn]} needs a new spymaster.`;
+      : `${KIND_TEXT[turn]} needs a new spymaster.`;
   }
-  if (!mine) return `${NAME[turn]}'s turn. Their spymaster is thinking of a clue.`;
+  if (!mine) return `${KIND_TEXT[turn]}'s turn. Their spymaster is thinking of a clue.`;
   return me.role === 'spymaster'
     ? 'Your turn. Give your team a clue.'
     : 'Your team is next. Wait for the clue.';
@@ -70,8 +66,8 @@ export function statusText(view: View, me: Player | null): string {
 
 function endText({ winner, end }: View): string {
   if (!winner) return 'Too few players are left.';
-  const loser = NAME[otherTeam(winner)];
-  if (end === 'agents') return `All agents of ${NAME[winner]} are found.`;
+  const loser = KIND_TEXT[otherTeam(winner)];
+  if (end === 'agents') return `All agents of ${KIND_TEXT[winner]} are found.`;
   if (end === 'assassin') return `${loser} found the assassin.`;
   if (end === 'left') return `Too few players are left in ${loser}.`;
   return `${loser} let ${MAX_MISSED_TURNS} turns pass.`;
@@ -89,6 +85,6 @@ export function missedText({ phase, missed }: View, me: Player | null): string {
 export function roleText(me: Player | null): string | null {
   if (!me?.team) return null;
   return me.role === 'spymaster'
-    ? `You are the spymaster of ${NAME[me.team]}. Only spymasters see who is behind the words.`
-    : `You are a guesser of ${NAME[me.team]}.`;
+    ? `You are the spymaster of ${KIND_TEXT[me.team]}. Only spymasters see who is behind the words.`
+    : `You are a guesser of ${KIND_TEXT[me.team]}.`;
 }

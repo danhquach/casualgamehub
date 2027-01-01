@@ -34,8 +34,12 @@ export function Water({ title, board, lastShot, onShoot }: Props) {
       ship?.sunk ? 'sunk' : hit && 'hit',
       cell === lastShot && 'last',
     ];
-    const mark = ship?.sunk ? '#' : hit === undefined ? '' : hit ? '✕' : '•';
-    return { label: label.filter(Boolean).join(', '), look: look.filter(Boolean).join(' '), mark };
+    return {
+      label: label.filter(Boolean).join(', '),
+      look: look.filter(Boolean).join(' '),
+      mark: ship?.sunk ? 'sunk' : hit === undefined ? undefined : hit ? 'hit' : 'miss',
+      ship: ship?.cell === cell ? ship : undefined,
+    };
   }
 
   return (

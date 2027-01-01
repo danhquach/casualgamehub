@@ -1,4 +1,5 @@
 import type { View } from '../view.ts';
+import { Sign } from './Sign.tsx';
 import { KIND_TEXT } from './text.ts';
 
 interface Props {
@@ -21,7 +22,7 @@ export function Board({ cards, chosen, onChoose, active }: Props) {
             <span className="word-spies-word">{word}</span>
             {kind && (
               <span className="word-spies-kind">
-                {revealed && '✓ '}
+                <Sign kind={kind} /> {revealed && '✓ '}
                 {KIND_TEXT[kind]}
               </span>
             )}

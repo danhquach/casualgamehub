@@ -44,10 +44,13 @@ export function Placing({ active, onReady }: Props) {
         cellAt={(cell) => {
           const ship = shipAt(fleet, cell);
           if (ship === -1) return { label: '', look: '' };
-          const label = SHIPS[ship]!.name;
-          return ship === selected
-            ? { label: `${label}, chosen`, look: 'ship chosen', mark: '◆' }
-            : { label, look: 'ship' };
+          const { name } = SHIPS[ship]!;
+          const chosen = ship === selected;
+          return {
+            label: chosen ? `${name}, chosen` : name,
+            look: chosen ? 'ship chosen' : 'ship',
+            ship: fleet[ship]!.cell === cell ? { ...fleet[ship]!, index: ship } : undefined,
+          };
         }}
       />
       <div className="row">

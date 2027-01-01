@@ -3,7 +3,7 @@ import type { GameClientProps } from '@hub/game-sdk';
 import { TimeLeft, useAct } from '@hub/game-sdk/ui';
 import { MAX_MISSED_TURNS, type Action, type View } from '../view.ts';
 import { BetForm } from './BetForm.tsx';
-import { Cards } from './Cards.tsx';
+import { Cards, Chips } from './Cards.tsx';
 import { Seats } from './Seats.tsx';
 import './style.css';
 import {
@@ -74,7 +74,7 @@ export default function Poker(props: GameClientProps<View, Action>) {
           <p className="poker-no-cards">No cards on the table yet</p>
         )}
         <p>
-          <strong>Pot: {chipsText(potOf(view))}</strong>
+          <Chips /> <strong>Pot: {chipsText(potOf(view))}</strong>
         </p>
         {pots.length > 1 && (
           <ul role="list" aria-label="Pots">

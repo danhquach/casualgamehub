@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import type { GameClientProps, SeatId } from '@hub/game-sdk';
 import { TimeLeft, useAct } from '@hub/game-sdk/ui';
 import type { Action, View } from '../view.ts';
+import { Mark } from './Grid.tsx';
 import { Placing } from './Placing.tsx';
 import './style.css';
 import { lastShotText, missedText, statusText } from './text.ts';
@@ -59,7 +60,11 @@ export default function SeaBattle(props: GameClientProps<View, Action>) {
               />
             ))}
           </div>
-          <p className="muted">• miss, ✕ hit, # sunk. The last shot has a thick border.</p>
+          {/* Also loads these pictures before the first shot. */}
+          <p className="muted sea-battle-legend">
+            <Mark kind="miss" /> miss, <Mark kind="hit" /> hit, <Mark kind="sunk" /> sunk. The last
+            shot has a thick border.
+          </p>
         </>
       )}
     </div>

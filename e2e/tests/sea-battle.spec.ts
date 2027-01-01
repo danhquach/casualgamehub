@@ -210,6 +210,17 @@ test('on a small phone, ships are moved and shots fired by touch, and everything
   await expect(mine.getByRole('button').nth(target)).toHaveAccessibleName(/, Sloop, chosen$/);
   await button(alice, 'Turn Sloop').tap();
   await expect(mine.getByRole('button', { name: 'Sloop, chosen' })).toHaveCount(2);
+  // The picture of a ship covers its cells, but does not take their taps.
+  const galleon = mine.getByRole('button', { name: /, Galleon$/ });
+  await expect(galleon).toHaveCount(4);
+  for (const cell of await galleon.all()) {
+    await cell.scrollIntoViewIfNeeded();
+    const label = await cell.evaluate((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return document.elementFromPoint(x + width / 2, y + height / 2)?.ariaLabel;
+    });
+    expect(label).toBe(await cell.getAttribute('aria-label'));
+  }
   await expectToFit(alice);
 
   await button(alice, 'Ready').tap();
