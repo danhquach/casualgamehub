@@ -28,9 +28,11 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
-  openPlayers: async ({ browser }, use) => {
+  openPlayers: async ({ browser }, use, testInfo) => {
     const contexts: BrowserContext[] = [];
     const errors: string[] = [];
+    const blocked: string[] = [];
+    let done = false;
 
     async function openPlayer(options?: BrowserContextOptions): Promise<Page> {
       const context = await browser.newContext(options);
@@ -40,7 +42,7 @@ export const test = base.extend<Fixtures>({
       page.on('pageerror', (error) => errors.push(`${player}: ${error.message}`));
       page.on('console', (message) => {
         const text = message.text();
-        if (text.includes('Content Security Policy')) errors.push(`${player}: ${text}`);
+        if (!done && text.includes('Content Security Policy')) blocked.push(`${player}: ${text}`);
       });
       return page;
     }
@@ -52,9 +54,19 @@ export const test = base.extend<Fixtures>({
       return pages as Players<N>;
     });
 
+    done = true;
     await Promise.all(contexts.map((context) => context.close()));
+    // Playwright styles the page for its last screenshots, which the policy stops in WebKit.
+    // When the test failed, one of them was taken before `done`.
+    if (testInfo.status === testInfo.expectedStatus) errors.push(...blocked);
     expect(errors, 'uncaught page errors').toEqual([]);
   },
 });
+
+/** Goes to the next control. In Safari on a Mac, Tab alone skips buttons unless a setting is on. */
+export async function pressTab(page: Page): Promise<void> {
+  const isSafari = page.context().browser()!.browserType().name() === 'webkit';
+  await page.keyboard.press(isSafari && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
+}
 
 export { expect };

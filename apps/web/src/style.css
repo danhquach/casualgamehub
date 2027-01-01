@@ -89,6 +89,9 @@ select {
 button {
   cursor: pointer;
   font-weight: 600;
+  /* On phones, a long tap would select the text. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 button.main {

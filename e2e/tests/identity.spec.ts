@@ -43,7 +43,7 @@ test('an older tab that reconnects does not take the player back', async ({ open
   expect(await identity(second)).toBe(player);
 
   network.restore();
-  await expect(first.getByRole('status')).toHaveText('You are playing in another tab.', RECONNECT);
+  await expect(first.getByRole('heading', { name: /in another tab/ })).toBeVisible(RECONNECT);
   expect(await identity(second)).toBe(player);
 });
 
@@ -64,7 +64,7 @@ test('two tabs opened together end up as one player', async ({ openPlayers }) =>
   await second.goto('./');
   const player = await identity(second);
   sendReply?.();
-  await expect(first.getByRole('status')).toHaveText('You are playing in another tab.');
+  await expect(first.getByRole('heading', { name: /in another tab/ })).toBeVisible();
 
   await second.reload();
   expect(await identity(second)).toBe(player);
@@ -80,9 +80,9 @@ test('the newest tab takes over, and the older one can take the player back', as
   const second = await first.context().newPage();
   await second.goto('./');
   expect(await identity(second)).toBe(player);
-  await expect(first.getByRole('status')).toHaveText('You are playing in another tab.');
+  await expect(first.getByRole('heading', { name: /in another tab/ })).toBeVisible();
 
   await first.getByRole('button', { name: 'Play here instead' }).click();
   expect(await identity(first)).toBe(player);
-  await expect(second.getByRole('status')).toHaveText('You are playing in another tab.');
+  await expect(second.getByRole('heading', { name: /in another tab/ })).toBeVisible();
 });

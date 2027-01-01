@@ -6,6 +6,7 @@ import { connectToHub, type Hub, type HubState } from './hub';
 import { Me } from './Me';
 import { openRoom, useRoomCode } from './room-route';
 import { RoomPage } from './RoomPage';
+import { Title } from './Title';
 
 export function App() {
   const [state, setState] = useState<HubState>({ status: 'connecting' });
@@ -31,7 +32,7 @@ export function App() {
       <main>
         <h1>Casual Game Hub</h1>
         <div className="card">
-          <p role="status">You are playing in another tab.</p>
+          <Title>You are playing in another tab</Title>
           <button type="button" className="main" onClick={() => hub.current?.reconnect()}>
             Play here instead
           </button>
@@ -45,10 +46,11 @@ export function App() {
       <main>
         <h1>Casual Game Hub</h1>
         <div className="card">
-          <p role="status">
-            {state.lostRoom && 'The server was restarted, so your room is gone. '}
-            There is a new version. Refresh the page to go on. If you still see this afterwards, wait
-            a minute and refresh again.
+          <Title>{state.lostRoom ? 'Your room is gone' : 'There is a new version'}</Title>
+          <p>
+            {state.lostRoom && 'The server was restarted with a new version. '}
+            Refresh the page to go on. If you still see this afterwards, wait a minute and refresh
+            again.
           </p>
           <button type="button" className="main" onClick={() => location.reload()}>
             Refresh

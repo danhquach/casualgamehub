@@ -27,7 +27,7 @@ test('a page older than the server asks for a refresh', async ({ openPlayers }) 
     });
   });
   await page.goto('./');
-  await expect(page.getByRole('status')).toContainText('There is a new version.');
+  await expect(page.getByRole('heading', { name: 'There is a new version' })).toBeVisible();
 
   serverIsNewer = false;
   await page.getByRole('button', { name: 'Refresh' }).click();
@@ -86,10 +86,10 @@ test('players in a room are warned before the server stops, and told what happen
 
   serverIsNewer = true;
   cut();
-  await expect(page.getByRole('status')).toContainText('your room is gone', RECONNECT);
+  await expect(page.getByRole('heading', { name: 'Your room is gone' })).toBeVisible(RECONNECT);
   await page.getByRole('button', { name: 'Refresh' }).click();
-  await expect(page.getByRole('status')).toContainText('There is a new version.');
-  await expect(page.getByRole('status')).not.toContainText('gone');
+  await expect(page.getByRole('heading', { name: 'There is a new version' })).toBeVisible();
+  await expect(page.getByText('gone')).toBeHidden();
 
   // The new page still has the link to the old room.
   serverIsNewer = false;

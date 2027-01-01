@@ -186,7 +186,9 @@ Naming: this repo is public, so every game uses an original name, art and word l
 - **Integration:** real sockets for join, rename, reconnect, kick, host change.
 - **Security:** attacks on every game over real sockets, and a check of every packet that players and spectators get (`apps/server/src/security.test.ts`). Known vulnerabilities in dependencies are checked for every change and once a week (`audit.yml`).
 - **Load:** 50 rooms with 4 players each, and thousands of rooms that come and go (`docs/LOAD_TEST.md`). Run by hand, as a busy CI machine makes the times useless.
-- **E2E:** Playwright with 2-4 browser contexts playing a full match of each game.
+- **E2E:** Playwright with 2-4 browser contexts playing a full match of each game, in Chromium, Firefox and WebKit.
+- **Phones:** checked before a release, on iOS Safari and Android Chrome: the flows of the hub, one move in every game, and that nothing sticks out at the side. Last done for v1.0 by script, in the iOS 27 simulator and an Android 15 emulator. Typing on the phone's keyboard was not tested on iOS.
+- **Accessibility:** axe checks the screens of the hub and the games, in light and dark (`e2e/tests/accessibility.spec.ts`). That finds only part of the problems, so keyboard use and what a screen reader gets have tests of their own.
 - CI blocks merge on lint, types, unit, contract and E2E.
 
 ## 10. Risks

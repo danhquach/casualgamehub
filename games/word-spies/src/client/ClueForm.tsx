@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CLUE_PATTERN, MAX_CLUE_LENGTH, MAX_CLUE_NUMBER } from '../view.ts';
 
 interface Props {
   active: boolean;
   onClue: (word: string, number: number) => void;
+  /** Why the last clue was refused. */
+  alert: ReactNode;
 }
 
 /** Where the spymaster types a clue. */
-export function ClueForm({ active, onClue }: Props) {
+export function ClueForm({ active, onClue, alert }: Props) {
   const [word, setWord] = useState('');
   const [number, setNumber] = useState(1);
   return (
@@ -39,6 +41,8 @@ export function ClueForm({ active, onClue }: Props) {
           ))}
         </select>
       </label>
+      {/* Above the button: below it, a small phone may not show it. */}
+      {alert}
       <button type="submit" className="main" aria-disabled={!active}>
         Give clue
       </button>
