@@ -12,6 +12,7 @@ import {
 } from '@hub/protocol';
 import { games } from '@hub/registry/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { Identities } from './identities';
 import { Log } from './log';
 import { hashPassword } from './password';
 import { randomPlayer } from './random-player';
@@ -427,6 +428,107 @@ describe('renaming', () => {
     expect(await open(url).emitWithAck('rename', { name: 'Sam' })).toMatchObject({
       error: { code: 'no_player' },
     });
+  });
+});
+
+describe('animals', () => {
+  /** A full room, with the players who are in it. */
+  function full(change: (player: Player, i: number) => Player = (player) => player) {
+    const rooms = new Rooms();
+    const seen: Room[] = [];
+    const all = Array.from({ length: MAX_ROOM_PLAYERS }, (_, i) => {
+      const socket = fakeSocket(`198.51.100.${i}`);
+      // A fake socket hears its own events.
+      if (i === 0) (socket as unknown as NodeJS.EventEmitter).on('room', (room) => seen.push(room));
+      // All of them are the same animal at first.
+      let player = randomPlayer();
+      while (player.avatar !== 'otter') player = randomPlayer();
+      return { socket, player: change(player, i) };
+    });
+    const code = rooms.create(all[0]!.socket, all[0]!.player);
+    for (const { socket, player } of all.slice(1)) rooms.join(socket, player, code);
+    return { rooms, code, all, last: () => seen.at(-1)!.players };
+  }
+  const avatars = (players: readonly Player[]) => players.map(({ avatar }) => avatar);
+
+  test('everyone in a full room is another one, and is named after it', () => {
+    for (let round = 0; round < 20; round++) {
+      const players = full().last();
+      expect(new Set(avatars(players)).size).toBe(MAX_ROOM_PLAYERS);
+      expect(players[0]!.avatar).toBe('otter');
+      for (const { name, avatar } of players) {
+        expect(name.toLowerCase()).toMatch(new RegExp(`^[a-z]+ ${avatar}$`));
+      }
+    }
+  });
+
+  test('a name that the player typed does not change, even one that looks like ours', () => {
+    const typed = (i: number) => (i === 1 ? 'Brave Otter' : `Player ${i}`);
+    const { last } = full((player, i) => ({ ...player, name: typed(i) }));
+    expect(last().map(({ name }) => name)).toEqual(last().map((_, i) => typed(i)));
+    expect(new Set(avatars(last())).size).toBe(MAX_ROOM_PLAYERS);
+  });
+
+  test('stays the same with a new name, after coming back, and after leaving if it is free', () => {
+    const { rooms, code, all, last } = full();
+    const before = avatars(last());
+    const [, , ben] = all;
+    rooms.update({ ...ben!.player, name: 'Ben' });
+    expect(last()[2]).toMatchObject({ name: 'Ben', avatar: before[2] });
+    ben!.socket.disconnect();
+    rooms.join(fakeSocket(), ben!.player, code);
+    expect(avatars(last())).toEqual(before);
+
+    rooms.leave(ben!.player);
+    rooms.join(fakeSocket(), ben!.player, code);
+    expect(avatars(last()).at(-1)).toBe(before[2]);
+
+    // Someone else took it meanwhile.
+    rooms.leave(ben!.player);
+    rooms.leave(all[3]!.player);
+    rooms.join(fakeSocket(), { ...randomPlayer(), avatar: before[2]! }, code);
+    rooms.join(fakeSocket(), ben!.player, code);
+    expect(avatars(last()).at(-2)).toBe(before[2]);
+    expect(new Set(avatars(last())).size).toBe(MAX_ROOM_PLAYERS);
+  });
+
+  test('an offline player keeps the animal', () => {
+    const rooms = new Rooms();
+    const [host, guest] = [randomPlayer(), randomPlayer()];
+    const [socket, offline] = [fakeSocket(), fakeSocket()];
+    let room: Room | undefined;
+    (socket as unknown as NodeJS.EventEmitter).on('room', (latest: Room) => (room = latest));
+    const code = rooms.create(socket, host);
+    rooms.join(offline, guest, code);
+    const { avatar } = room!.players[1]!;
+    offline.disconnect();
+    rooms.join(fakeSocket(), { ...randomPlayer(), avatar }, code);
+    expect(room!.players.map((player) => player.avatar === avatar)).toEqual([false, true, false]);
+  });
+
+  test('saving a random name without a change does not make it a typed one', () => {
+    const [identities, rooms] = [new Identities(), new Rooms()];
+    const socket = fakeSocket();
+    const { me } = identities.hello(socket, null);
+    const code = rooms.create(fakeSocket(), { ...randomPlayer(), avatar: me.avatar });
+    let room: Room | undefined;
+    (socket as unknown as NodeJS.EventEmitter).on('room', (latest: Room) => (room = latest));
+    rooms.join(socket, identities.playerOf(socket), code);
+    const before = room!.players[1]!;
+    expect(before.name).not.toBe(me.name);
+    rooms.update(identities.rename(socket, me.name));
+    expect(room!.players[1]).toEqual(before);
+    rooms.update(identities.rename(socket, 'Sam'));
+    expect(room!.players[1]).toEqual({ ...before, name: 'Sam' });
+  });
+
+  test('a player is the own animal again in a room where it is free', () => {
+    const { rooms, all } = full();
+    const seen: Room[] = [];
+    const socket = fakeSocket();
+    (socket as unknown as NodeJS.EventEmitter).on('room', (room) => seen.push(room));
+    rooms.create(socket, all[5]!.player);
+    expect(seen.at(-1)!.players).toMatchObject([all[5]!.player]);
   });
 });
 
