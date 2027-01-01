@@ -1,6 +1,6 @@
 # Art
 
-All pictures were made for this project with an image model, on 31 December 2026. Nobody drew them by hand, and no picture of anyone else was used as a model.
+All pictures were made for this project with an image model, on 31 December 2026 and 1 January 2027. Nobody drew them by hand, and no picture of anyone else was used as a model.
 
 - **Model:** MAI-Image-2.7 by Microsoft, used through [Pollinations](https://pollinations.ai).
 - **Afterwards:** the background was cut away, and the pictures were cropped, made smaller and saved as WebP or PNG.
@@ -46,10 +46,9 @@ Pieces were made on plain white, and the splash on teal. The water, the felt and
 | `games/poker/src/client/art/table.webp` | deep green table felt from above, soft light in the middle |
 | `games/poker/src/client/art/back.webp` | the back of a card: navy with a gold compass star pattern |
 | `games/poker/src/client/art/chips.webp` | a stack of red, blue and green casino chips |
-| `games/match3-battle/src/client/art/picture.webp` | a heap of big glossy gems with sparkles on violet |
-| `games/match3-battle/src/client/art/triangle.webp` | a coral red triangle gem |
-| `games/match3-battle/src/client/art/star.webp` | a golden yellow star gem |
-| `games/match3-battle/src/client/art/diamond.webp` | a violet square gem on its tip |
-| `games/match3-battle/src/client/art/hexagon.webp` | a green hexagon gem |
-| `games/match3-battle/src/client/art/heart.webp` | a pink heart gem |
-| `games/match3-battle/src/client/art/shield.webp` | a sky blue shield with a silver rim |
+| `games/match3-battle/src/client/art/picture.webp` | a flame, a sword, a snowflake, a shield and a green plus sign as toy tokens with sparkles on violet |
+| `games/match3-battle/src/client/art/fire.webp` | a red flame with a smaller orange flame inside |
+| `games/match3-battle/src/client/art/metal.webp` | a short, wide golden yellow sword, tilted |
+| `games/match3-battle/src/client/art/ice.webp` | a blue snowflake with wide arms |
+| `games/match3-battle/src/client/art/earth.webp` | a brown wooden shield with a lighter rim, made a little brighter afterwards |
+| `games/match3-battle/src/client/art/wood.webp` | a green plus sign with a lighter rim, for healing |

@@ -3,8 +3,8 @@
 export const SIZE = 8;
 export const CELLS = SIZE * SIZE;
 
-/** The first four deal damage. */
-export const KINDS = ['triangle', 'star', 'diamond', 'hexagon', 'heart', 'shield'] as const;
+/** The elements. Each has a skill, and they are used in this order. */
+export const KINDS = ['fire', 'metal', 'ice', 'earth', 'wood'] as const;
 export type Kind = (typeof KINDS)[number];
 
 /** From the top left, row by row. A number is the index of a kind, plus `FROZEN` if in ice. */

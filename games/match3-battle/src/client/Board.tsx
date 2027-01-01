@@ -1,4 +1,11 @@
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import {
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { columnOf, neighboursOf, rowOf, SIZE } from '../board.ts';
 import { Gem } from './Gem.tsx';
 import { cellTowards, SWAP_MS, type Shown } from './show.ts';
@@ -41,13 +48,15 @@ interface Props {
   /** False when the player cannot swap at all, such as before the start. */
   active: boolean;
   onSwap: (from: number, to: number) => void;
+  /** Shown over the gems. */
+  children?: ReactNode;
 }
 
 /**
  * The player's own board. Swipe a gem, or choose it and then the one next to it. With a keyboard,
  * the arrow keys go to another gem.
  */
-export function Board({ shown, active, onSwap }: Props) {
+export function Board({ shown, active, onSwap, children }: Props) {
   /** The id of a gem, so the choice moves with it and ends when it is cleared. */
   const [choice, setChoice] = useState<number | null>(null);
   /** The one cell that Tab goes to. */
@@ -99,6 +108,7 @@ export function Board({ shown, active, onSwap }: Props) {
   return (
     <div className="match3-battle-board">
       <Gems shown={shown} />
+      {children}
       <div
         className="match3-battle-cells"
         role="grid"

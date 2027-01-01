@@ -178,7 +178,9 @@ test('every screen fits a small phone, also with the longest names', async ({ op
   await createRoom(alice, 'Poker');
   await expect(players(alice)).toHaveCount(1);
   await bob.getByRole('link', { name: 'Poker' }).click();
-  await expect(bob.getByRole('button', { name: /^Join/ })).toBeVisible();
+  // Other tests can have rooms there too.
+  const code = alice.url().slice(-6);
+  await expect(bob.getByRole('button', { name: new RegExp(`^Join .*${code}`) })).toBeVisible();
   await expectToFit(bob);
   await bob.goto(alice.url());
   await expect(players(alice)).toHaveCount(2);

@@ -25,7 +25,7 @@ function boardWith(gems: readonly (readonly [cell: number, gem: number])[]): num
   for (const [cell, gem] of gems) board[cell] = gem;
   return board;
 }
-/** Swapping `FROM` and `TO` makes a line of three triangles in the last row. */
+/** Swapping `FROM` and `TO` makes a line of three fire gems in the last row. */
 const LINE = [
   [at(7, 0), 0],
   [at(7, 1), 0],
@@ -34,10 +34,10 @@ const LINE = [
 const [FROM, TO] = [at(6, 2), at(7, 2)];
 /** Another swap, far away from that. */
 const OTHER = [
-  [at(3, 5), 3],
-  [at(3, 6), 3],
+  [at(3, 5), 4],
+  [at(3, 6), 4],
 ] as const;
-/** As rows. "a" to "f" are the kinds 0 to 5 in ice. */
+/** As rows. "a" to "e" are the kinds 0 to 4 in ice. */
 const text = (board: readonly number[]) =>
   Array.from({ length: SIZE }, (_, row) =>
     board
@@ -97,7 +97,7 @@ describe('lines', () => {
   test('that cross are one group', () => {
     const cells = [at(5, 2), at(6, 2), at(7, 1), at(7, 2), at(7, 3)];
     const board = boardWith(cells.map((cell) => [cell, 1]));
-    expect(groupsOf(board)).toEqual([{ kind: 'star', cells }]);
+    expect(groupsOf(board)).toEqual([{ kind: 'metal', cells }]);
   });
 
   test('do not go around the edge', () => {
@@ -139,20 +139,20 @@ describe('a move', () => {
     const played = playSwap(boardWith([...LINE, ...OTHER]), FROM, TO, drawing(1, 2, 3));
     expect(played.replaced).toBe(false);
     expect(played.groups).toEqual([
-      [{ kind: 'triangle', cells: [at(7, 0), at(7, 1), at(7, 2)] }],
+      [{ kind: 'fire', cells: [at(7, 0), at(7, 1), at(7, 2)] }],
     ]);
     expect(played.steps).toEqual([
       { cleared: [at(7, 0), at(7, 1), at(7, 2)], board: played.board },
     ]);
     expect(text(played.board)).toEqual([
-      '12334501',
-      '01250123',
-      '23412345',
-      '45034331',
-      '01250123',
-      '23412345',
-      '45034501',
-      '01450123',
+      '12334012',
+      '01201234',
+      '23423401',
+      '40140443',
+      '12312340',
+      '34034012',
+      '01201234',
+      '23123401',
     ]);
   });
 
@@ -163,9 +163,9 @@ describe('a move', () => {
       [at(7, 0), at(7, 1), at(7, 2)],
       [at(0, 0), at(0, 1), at(0, 2)],
     ]);
-    expect(groups.map(([group]) => group!.kind)).toEqual(['triangle', 'star']);
-    expect(text(steps[0]!.board)[0]).toBe('11134501');
-    expect(text(steps[1]!.board)[0]).toBe('20334501');
+    expect(groups.map(([group]) => group!.kind)).toEqual(['fire', 'metal']);
+    expect(text(steps[0]!.board)[0]).toBe('11134012');
+    expect(text(steps[1]!.board)[0]).toBe('20334012');
   });
 
   test('gives a new board if there is no swap left', () => {
@@ -190,7 +190,7 @@ describe('a move', () => {
     const board = boardWith([...LINE, ...OTHER]);
     for (const cell of [at(6, 0), at(5, 1), at(7, 3), at(7, 0), at(7, 5)]) board[cell]! += FROZEN;
     const [last] = playSwap(board, FROM, TO, drawing(1, 2, 3)).steps;
-    expect(text(last!.board).slice(6)).toEqual(['4f034501', '01450b23']);
+    expect(text(last!.board).slice(6)).toEqual(['0b201234', '23123e01']);
   });
 
   test('from random boards, always ends on a full board that can be played', () => {
@@ -230,7 +230,9 @@ describe('a move', () => {
       if (board.some(isFrozen)) seen.ice++;
       if (played.replaced) seen.replaced++;
     }
-    for (const count of Object.values(seen)) expect(count).toBeGreaterThan(5);
+    expect(Math.min(seen.combos, seen.ice)).toBeGreaterThan(100);
+    // Rare with five kinds. Another test makes one.
+    expect(seen.replaced).toBeGreaterThan(0);
   });
 });
 

@@ -1,14 +1,17 @@
-import type { ConfigOf, Ctx, GameModule } from '@hub/game-sdk';
-import { swapProblem, type Group } from '../board.ts';
+import type { ConfigOf, Ctx, GameModule, Rng } from '@hub/game-sdk';
+import { KINDS, swapProblem, type Kind } from '../board.ts';
 import { manifest } from '../manifest.ts';
 import {
   actionSchema,
   EARLY_MS,
-  MAX_SHIELD,
+  FULL_CHARGE,
+  MAX_DEFENCE,
+  SKILLS,
   STEP_MS,
   type Action,
   type Move,
   type PlayerView,
+  type SkillUse,
   type View,
 } from '../view.ts';
 import { freeze, newBoard, playSwap } from './play.ts';
@@ -30,26 +33,37 @@ export interface State {
 
 const refuse = (reason: string) => ({ ok: false, reason }) as const;
 
-/** How much a group does. `step` counts from 0. */
-export function strengthOf(gems: number, step: number): number {
-  const strength = gems === 3 ? 3 : gems === 4 ? 6 : 10 + 3 * (gems - 5);
-  return strength + 2 * Math.min(step, 3);
+/** How much a group charges the skill of its element. `step` counts from 0. */
+export function chargeOf(gems: number, step: number): number {
+  const charge = gems === 3 ? 3 : gems === 4 ? 5 : 8 + 3 * (gems - 5);
+  return charge + Math.min(step, 3);
 }
 
-/** How many gems of the opponent a group freezes. */
-export const iceOf = (gems: number) => (gems === 3 ? 0 : gems === 4 ? 2 : 4);
-
-/** What all groups of a move do together. */
-function effectOf(steps: readonly Group[][]) {
-  const effect = { damage: 0, heart: 0, shield: 0, ice: 0 };
-  steps.forEach((groups, step) => {
-    for (const { kind, cells } of groups) {
-      const strength = strengthOf(cells.length, step);
-      effect[kind === 'heart' || kind === 'shield' ? kind : 'damage'] += strength;
-      effect.ice += iceOf(cells.length);
-    }
-  });
-  return effect;
+/** Both players after a skill of `me`, and what it did. */
+function useSkill(rng: Rng, kind: Kind, me: PlayerView, other: PlayerView, maxHealth: number) {
+  const skill = SKILLS[kind];
+  const attack = skill.damage ?? 0;
+  const blocked = skill.pierces ? 0 : Math.min(other.defence, attack);
+  const damage = Math.min(other.health, attack - blocked);
+  const board = freeze(other.board, skill.freezes ?? 0, rng);
+  const use: SkillUse = {
+    kind,
+    damage,
+    blocked,
+    frozen: board.filter((gem, cell) => gem !== other.board[cell]).length,
+    defence: Math.min(MAX_DEFENCE - me.defence, skill.defence ?? 0),
+    health: Math.min(maxHealth - me.health, skill.health ?? 0),
+  };
+  return {
+    me: {
+      ...me,
+      health: me.health + use.health,
+      defence: me.defence + use.defence,
+      damage: me.damage + damage,
+    },
+    other: { ...other, health: other.health - damage, defence: other.defence - blocked, board },
+    use,
+  };
 }
 
 /** A swap that is allowed, with everything it does to both players. */
@@ -61,33 +75,26 @@ function play(
   maxHealth: number,
 ) {
   const { steps, groups, board, replaced } = playSwap(me.board, from, to, rng);
-  const effect = effectOf(groups);
-  const blocked = Math.min(other.shield, effect.damage);
-  const damage = Math.min(other.health, effect.damage - blocked);
-  const health = Math.min(maxHealth - me.health, effect.heart);
-  const shield = Math.min(MAX_SHIELD - me.shield, effect.shield);
-  const frozenBoard = freeze(other.board, effect.ice, rng);
-  const frozen = frozenBoard.filter((gem, cell) => gem !== other.board[cell]).length;
-  const id = (me.move?.id ?? 0) + 1;
-  const move: Move = { id, from, to, steps, replaced, damage, blocked, health, shield, frozen };
-  return {
-    me: {
-      ...me,
-      health: me.health + health,
-      shield: me.shield + shield,
-      damage: me.damage + damage,
-      board,
-      // Counted from the plan, so swaps that come early do not add up.
-      readyAt: Math.max(now, me.readyAt) + steps.length * STEP_MS,
-      move,
-    },
-    other: {
-      ...other,
-      health: other.health - damage,
-      shield: other.shield - blocked,
-      board: frozenBoard,
-    },
-  };
+  const charge = [...me.charge];
+  groups.forEach((found, step) => {
+    for (const { kind, cells } of found) {
+      charge[KINDS.indexOf(kind)]! += chargeOf(cells.length, step);
+    }
+  });
+  const skills: SkillUse[] = [];
+  KINDS.forEach((kind, i) => {
+    for (; charge[i]! >= FULL_CHARGE; charge[i]! -= FULL_CHARGE) {
+      // Nothing more can happen to who has lost.
+      if (other.health === 0) continue;
+      const used = useSkill(rng, kind, me, other, maxHealth);
+      ({ me, other } = used);
+      skills.push(used.use);
+    }
+  });
+  const move: Move = { id: (me.move?.id ?? 0) + 1, from, to, steps, replaced, skills };
+  // Counted from the plan, so swaps that come early do not add up.
+  const readyAt = Math.max(now, me.readyAt) + steps.length * STEP_MS;
+  return { me: { ...me, board, charge, readyAt, move }, other };
 }
 
 function finish(state: State, end: NonNullable<View['end']>, winner: PlayerView | null): State {
@@ -111,7 +118,8 @@ export const game: GameModule<State, Action, View, ConfigOf<typeof manifest>> = 
     const player = (index: number): PlayerView => ({
       seat: seats[index]!,
       health: config.health,
-      shield: 0,
+      defence: 0,
+      charge: KINDS.map(() => 0),
       damage: 0,
       board: newBoard(rng),
       readyAt: endsAt,

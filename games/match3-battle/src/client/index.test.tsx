@@ -4,24 +4,22 @@ import { expect, test } from 'vitest';
 import { FROZEN } from '../board';
 import type { Move, PlayerView, View } from '../view';
 import Match3Battle from './index';
-import { cellText, endText, iceText, moveText } from './text';
+import { cellText, chargeText, endText, iceText, moveText, skillsOn } from './text';
 
 const [A, B]: [SeatId, SeatId] = ['seat-1', 'seat-2'];
-const board = Array.from({ length: 64 }, (_, cell) => (2 * Math.floor(cell / 8) + (cell % 8)) % 6);
+const board = Array.from({ length: 64 }, (_, cell) => (2 * Math.floor(cell / 8) + (cell % 8)) % 5);
 const move: Move = {
   id: 1,
   from: 0,
   to: 1,
   steps: [{ cleared: [0], board }],
   replaced: false,
-  damage: 8,
-  blocked: 0,
-  health: 0,
-  shield: 0,
-  frozen: 0,
+  skills: [],
 };
+const use = { damage: 0, blocked: 0, frozen: 0, defence: 0, health: 0 };
 const player = (seat: SeatId): PlayerView => {
-  return { seat, health: 60, shield: 12, damage: 0, board, readyAt: 0, move: null };
+  const charge = [7, 0, 0, 0, 3];
+  return { seat, health: 60, defence: 12, charge, damage: 0, board, readyAt: 0, move: null };
 };
 const view: View = {
   phase: 'playing',
@@ -49,10 +47,10 @@ const render = (mySeat: SeatId | null, change: Partial<View> = {}) =>
 test('a player has one board to play on, a spectator has none', () => {
   const mine = render(B);
   expect(mine.match(/role="gridcell"/g)).toHaveLength(64);
-  expect(mine.match(/role="img"/g)).toHaveLength(1);
+  expect(mine.match(/role="img" aria-label="Gems/g)).toHaveLength(1);
   const watching = render(null);
   expect(watching).not.toContain('role="gridcell"');
-  expect(watching.match(/role="img"/g)).toHaveLength(2);
+  expect(watching.match(/role="img" aria-label="Gems/g)).toHaveLength(2);
 });
 
 test('names are shown as text', () => {
@@ -78,20 +76,59 @@ test('the own health and ice are said in words', () => {
 });
 
 test('cells and ice in words', () => {
-  expect(cellText(1, 0)).toBe('star, row 1, column 1');
-  expect(cellText(4 + FROZEN, 63)).toBe('heart, frozen, row 8, column 8');
+  expect(cellText(1, 0)).toBe('metal, row 1, column 1');
+  expect(cellText(4 + FROZEN, 63)).toBe('wood, frozen, row 8, column 8');
   expect(iceText(board)).toBe('no ice');
   expect(iceText(board.with(3, FROZEN))).toBe('1 frozen');
 });
 
 test('what a move did', () => {
-  expect(moveText(move)).toBe('8 damage.');
-  const all = { blocked: 3, health: 5, shield: 6, frozen: 1, replaced: true };
-  expect(moveText({ ...move, ...all, steps: [...move.steps, ...move.steps] })).toBe(
-    'Combo of 2: 8 damage, 3 blocked, +5 health, +6 shield, froze 1, new board.',
+  expect(moveText(move)).toBe('Charged.');
+  const skills: Move['skills'] = [
+    { ...use, kind: 'fire', damage: 12, blocked: 4 },
+    { ...use, kind: 'ice', damage: 10, frozen: 3 },
+    { ...use, kind: 'earth', defence: 12 },
+    { ...use, kind: 'wood' },
+  ];
+  expect(moveText({ ...move, skills, replaced: true, steps: [...move.steps, ...move.steps] })).toBe(
+    'Fire: 12 damage, 4 blocked. Ice: 10 damage, froze 3. Earth: +12 defence. ' +
+      'Wood: no effect. Combo of 2. New board.',
   );
-  expect(moveText({ ...move, damage: 0, frozen: 2 })).toBe('Froze 2.');
-  expect(moveText({ ...move, damage: 0 })).toBe('No effect.');
+});
+
+test('the charge of both players is there in words', () => {
+  const words = 'fire 70%, metal 0%, ice 0%, earth 0%, wood 30%';
+  expect(chargeText(player(A).charge)).toBe(words);
+  for (const seat of [A, null]) {
+    expect(render(seat).split(`role="img" aria-label="Skills: ${words}"`)).toHaveLength(3);
+  }
+});
+
+const skills: Move['skills'] = [
+  { ...use, kind: 'metal', damage: 12 },
+  { ...use, kind: 'wood', health: 9 },
+];
+
+test('attacks show on the board of who is hit, the rest on the own one', () => {
+  const [a, b] = [{ ...player(A), move: { ...move, skills } }, player(B)];
+  const kindsOn = (on: PlayerView, other: PlayerView) =>
+    skillsOn(on, other).map((each) => each.skills.map(({ kind }) => kind));
+  expect(kindsOn(a, b)).toEqual([[], ['wood']]);
+  expect(kindsOn(b, a)).toEqual([['metal'], []]);
+});
+
+test('skills are read aloud, for players and spectators, but not shown again after a reload', () => {
+  const players: View['players'] = [{ ...player(A), move: { ...move, skills } }, player(B)];
+  const effect = 'Metal: 12 damage. Wood: +9 health.';
+  expect(render(A, { players })).toContain(`${effect} The opponent has 60 health.`);
+  for (const seat of [B, null]) {
+    const html = render(seat, { players });
+    expect(html).toContain(`seat-1&lt;/b&gt; used ${effect}`);
+    expect(html).not.toContain('<p class="metal">');
+    expect(html).not.toContain('used"');
+  }
+  const charged: View['players'] = [{ ...player(A), move }, player(B)];
+  expect(render(B, { players: charged })).not.toContain('/b&gt; used');
 });
 
 test('why it ended', () => {

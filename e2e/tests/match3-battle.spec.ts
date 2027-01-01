@@ -28,7 +28,7 @@ async function start(pages: Page[]) {
   }
 }
 
-/** Such as "star" or "star, frozen", for every cell. */
+/** Such as "fire" or "fire, frozen", for every cell. */
 async function gemsOf(page: Page): Promise<string[]> {
   const labels = await cells(page).evaluateAll((all) =>
     all.map((cell) => cell.getAttribute('aria-label')!),
@@ -66,7 +66,7 @@ function swapsOf(gems: string[]): Swap[] {
       const board = kinds.with(from, kinds[to]!).with(to, kinds[from]!);
       const lines = [lineAt(board, from), lineAt(board, to)];
       const attack = [from, to].some(
-        (cell, i) => lines[i]! > 0 && !['heart', 'shield'].includes(board[cell]!),
+        (cell, i) => lines[i]! > 0 && !['earth', 'wood'].includes(board[cell]!),
       );
       return [{ from, to, gems: lines[0]! + lines[1]!, attack }];
     }),
@@ -140,12 +140,18 @@ test('a full match to a win with 150 ms to the server and back', async ({ openPl
   await swap(loser, await bestSwap(loser));
   await expect(loser.getByText('No swap yet.')).toHaveCount(0);
 
-  // Its ice has to be there before the next swap is chosen.
+  // What it did has to be there before the next swap is chosen.
   await expect(winner.getByText('No swap yet.')).toHaveCount(0);
 
   await playToTheEnd(winner);
   await expect(winner.getByRole('heading', { name: 'You won!' })).toBeVisible();
   for (const page of pages) await expect(page.getByText('had no health left.')).toBeVisible();
+  // The skill that ended it is shown on the board it hit, but not again after a reload.
+  const effects = winner.locator('.match3-battle-effects p');
+  expect(await effects.count()).toBeGreaterThan(0);
+  await winner.reload();
+  await expect(winner.getByText('had no health left.')).toBeVisible();
+  await expect(effects).toHaveCount(0);
   await expect(loser.getByRole('heading', { name: /won\.$/ })).toBeVisible();
 });
 
