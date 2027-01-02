@@ -24,7 +24,7 @@ If you lose the connection or reload the page, you have 10 minutes to come back 
 
 | Game | Players | Goal |
 |---|---|---|
-| **Sea Battle** | 2 | Place five ships, then take turns to shoot at the other fleet. Whoever sinks all ships first wins. |
+| **Sea Battle** | 2 | Place five ships, then take turns to shoot at the other fleet. Whoever sinks all ships first wins. In the mode **Salvo**, each ship afloat gives a shot, and in **Streak**, every hit gives another one. |
 | **Word Spies** | 4 to 10 | Two teams look for their agents behind 25 words. The spymaster gives one word and a number as a clue, and the team guesses. The first team to find all its agents wins. Who finds the assassin loses. |
 | **Poker** | 2 to 8 | No-limit hold'em. Play chips only, with no cash value. The last one with chips wins. |
 | **Match-3 Battle** | 2 | When both are ready, swap gems to make lines, both at the same time. Each colour charges its own skill: fire, metal and ice attack, earth defends and wood heals. Bring the other player's health to zero, or have more when the time is up. |

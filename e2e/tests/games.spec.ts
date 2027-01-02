@@ -23,9 +23,9 @@ test('the host chooses the game and settings, and everyone sees them', async ({ 
   await expect(players(alice)).toHaveCount(1);
   await bob.goto(alice.url());
   // The game of the page where the room was made.
-  await expect(bob.getByText('Time for each shot: 1 minute')).toBeVisible();
-  await alice.getByRole('combobox', { name: 'Time for each shot' }).selectOption('30 seconds');
-  await expect(bob.getByText('Time for each shot: 30 seconds')).toBeVisible();
+  await expect(bob.getByText('Time for each turn: 1 minute')).toBeVisible();
+  await alice.getByRole('combobox', { name: 'Time for each turn' }).selectOption('30 seconds');
+  await expect(bob.getByText('Time for each turn: 30 seconds')).toBeVisible();
   await expect(bob.getByText('Waiting for the host to start.')).toBeVisible();
   await expect(start(bob)).toHaveCount(0);
 
@@ -75,7 +75,7 @@ test('a choice that the server refuses is taken back', async ({ openPlayers }) =
   refusing = true;
   await watch(alice).click();
   await expect(watch(alice)).not.toBeChecked();
-  const time = alice.getByRole('combobox', { name: 'Time for each shot' });
+  const time = alice.getByRole('combobox', { name: 'Time for each turn' });
   await time.selectOption('30 seconds');
   await expect(alice.getByRole('alert')).toHaveText('That was not changed. Try again.');
   await expect(time.getByRole('option', { selected: true })).toHaveText('1 minute');

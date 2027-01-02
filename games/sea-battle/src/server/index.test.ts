@@ -3,7 +3,7 @@ import { seededRng } from '@hub/game-sdk/rng';
 import { checkBots, checkGame } from '@hub/game-testkit';
 import { describe, expect, test } from 'vitest';
 import { CELL_COUNT, cellsOf, fleetCells, freePlaces, randomFleet, SHIPS, type Fleet } from '../fleet';
-import { MAX_MISSED_TURNS, type Action } from '../view';
+import { MAX_MISSED_TURNS, type Action, type Mode } from '../view';
 import { game, PLACING_MS, type State } from './index';
 
 const A: SeatId = 'seat-1';
@@ -14,7 +14,7 @@ const SHIP_CELLS = fleetCells(FLEET)!.flat();
 const TURN_MS = 60_000;
 
 const ctx = (now = 0) => ({ now, rng: seededRng('sea') });
-const setup = (): State => ({ ...game.setup(ctx(), [A, B], { turnSeconds: 60 }), turn: A });
+const setup = (mode: Mode = 'classic'): State => ({ ...game.setup(ctx(), [A, B], { mode, turnSeconds: 60 }), turn: A });
 
 function act(state: State, seat: SeatId, action: Action, now = 0): State {
   const result = game.applyAction(ctx(now), state, seat, action);
@@ -31,7 +31,12 @@ const place = (state: State, seat: SeatId, fleet = FLEET) =>
   act(state, seat, { type: 'place', fleet: [...fleet] });
 const shoot = (state: State, seat: SeatId, cell: number) => act(state, seat, { type: 'shoot', cell });
 /** Both fleets in place, A to shoot. */
-const start = () => place(place(setup(), A), B);
+const start = (mode?: Mode) => place(place(setup(mode), A), B);
+/** Nobody does anything until the time is up. */
+const wait = (state: State) => {
+  const { id, at } = game.deadline(state)!;
+  return game.onDeadline(ctx(at), state, id);
+};
 const see = (state: State, viewer: Viewer) => game.viewFor(state, viewer);
 
 /** A shoots at these cells, while B always misses. */
@@ -119,7 +124,7 @@ describe('placing', () => {
 
   test('either player can be the first to shoot', () => {
     const first = (seed: string) =>
-      game.setup({ now: 0, rng: seededRng(seed) }, [A, B], { turnSeconds: 60 }).turn;
+      game.setup({ now: 0, rng: seededRng(seed) }, [A, B], { mode: 'classic', turnSeconds: 60 }).turn;
     expect(new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(first)).size).toBe(2);
   });
 });
@@ -192,35 +197,30 @@ describe('what others see', () => {
 });
 
 describe('time and absence', () => {
-  const miss = (state: State) => {
-    const { id, at } = game.deadline(state)!;
-    return game.onDeadline(ctx(at), state, id);
-  };
-
   test('a turn without a shot goes to the other player', () => {
-    const state = miss(start());
+    const state = wait(start());
     expect(see(state, A)).toMatchObject({ turn: B, lastShot: null, endsAt: 2 * TURN_MS });
   });
 
   test('the time for a shot is the chosen one', () => {
-    const quick = game.setup(ctx(), [A, B], { turnSeconds: 30 });
+    const quick = game.setup(ctx(), [A, B], { mode: 'classic', turnSeconds: 30 });
     expect(game.deadline(place(place(quick, A), B))!.at).toBe(30_000);
   });
 
   test('missing too many turns in a row loses', () => {
     let state = start();
-    for (let i = 1; i < MAX_MISSED_TURNS; i++) state = shoot(miss(state), B, i);
+    for (let i = 1; i < MAX_MISSED_TURNS; i++) state = shoot(wait(state), B, i);
     expect(state.phase).toBe('playing');
     expect(see(state, B).boards[A]!.missed).toBe(MAX_MISSED_TURNS - 1);
-    state = miss(state);
+    state = wait(state);
     expect(see(state, A)).toMatchObject({ phase: 'over', winner: B, end: 'too-slow' });
   });
 
   test('a shot starts the count again', () => {
     let state = start();
-    for (let i = 1; i < MAX_MISSED_TURNS; i++) state = shoot(miss(state), B, i);
+    for (let i = 1; i < MAX_MISSED_TURNS; i++) state = shoot(wait(state), B, i);
     state = shoot(shoot(state, A, 50), B, 50);
-    expect(miss(state).phase).toBe('playing');
+    expect(wait(state).phase).toBe('playing');
   });
 
   test.each(['placing', 'playing'])('leaving while %s gives the other player the win', (phase) => {
@@ -235,6 +235,100 @@ describe('time and absence', () => {
   });
 });
 
-test('bots play matches to the end, and are never refused', () => {
-  checkBots(game);
+describe('Salvo', () => {
+  /** Shoots at all these cells in one turn or more. */
+  const fire = (state: State, seat: SeatId, cells: readonly number[]) =>
+    cells.reduce((next, cell) => shoot(next, seat, cell), state);
+
+  test('a turn has one shot for each ship afloat, fired one at a time', () => {
+    let state = start('salvo');
+    for (const [i, cell] of [0, 99, 1, 98].entries()) {
+      expect(see(state, B)).toMatchObject({ turn: A, shotsLeft: 5 - i, again: i > 0 });
+      state = shoot(state, A, cell);
+      expect(see(state, 'spectator').lastShot).toMatchObject({ by: A, cell });
+    }
+    expect(refusal(state, B, { type: 'shoot', cell: 0 })).toBe('It is not your turn.');
+    expect(refusal(state, A, { type: 'shoot', cell: 0 })).toBe('You already shot there.');
+    expect(see(shoot(state, A, 2), A)).toMatchObject({ turn: B, shotsLeft: 5, again: false });
+  });
+
+  test('ships that sink cost their player shots, from the next turn on', () => {
+    const state = fire(start('salvo'), A, [40, 41, 97, 98, 99]);
+    expect(see(state, A)).toMatchObject({ turn: B, shotsLeft: 4 });
+    expect(see(fire(state, B, [96, 97, 98, 99]), A)).toMatchObject({ turn: A, shotsLeft: 5 });
+  });
+
+  test('there are never more shots than cells to shoot at', () => {
+    // All water is shot at, and one cell of the sloop is left.
+    const shots = Array.from({ length: CELL_COUNT }, (_, cell) => cell).filter((cell) => cell !== 41);
+    const state = start('salvo');
+    const late = { ...state, sides: { ...state.sides, [A]: { ...state.sides[A]!, shots } } };
+    const next = fire(late, A, [95, 96, 97, 98, 99]);
+    expect(see(next, B)).toMatchObject({ turn: B, shotsLeft: 1 });
+    expect(see(shoot(next, B, 41), B)).toMatchObject({ phase: 'over', winner: B });
+  });
+
+  test('the match ends with the last ship, even with shots left', () => {
+    let state = start('salvo');
+    for (let i = 0; i < 15; i += 5) {
+      state = fire(state, A, SHIP_CELLS.slice(i, i + 5));
+      const { shotsLeft } = see(state, B);
+      state = fire(state, B, [95, 96, 97, 98, 99].map((cell) => cell - i).slice(0, shotsLeft!));
+    }
+    state = fire(state, A, SHIP_CELLS.slice(15));
+    expect(see(state, B)).toMatchObject({ phase: 'over', winner: A, turn: null, shotsLeft: null });
+    expect(refusal(state, A, { type: 'shoot', cell: 99 })).toBe('You cannot shoot now.');
+  });
+
+  test('the time is for the whole turn, and shots that are left then are lost', () => {
+    const before = start('salvo');
+    const state = act(before, A, { type: 'shoot', cell: 99 }, 50_000);
+    expect(game.deadline(state)).toEqual(game.deadline(before));
+    const next = wait(state);
+    expect(see(next, A)).toMatchObject({ turn: B, shotsLeft: 5, again: false, endsAt: 2 * TURN_MS });
+    expect(see(next, A).boards[A]!.missed).toBe(0);
+  });
+
+  test('a turn without any shot counts as missed', () => {
+    expect(see(wait(start('salvo')), A).boards[A]!.missed).toBe(1);
+  });
 });
+
+describe('Streak', () => {
+  test('after a hit, the same player shoots again with the full time', () => {
+    const before = start('streak');
+    expect(see(before, A)).toMatchObject({ turn: A, again: false });
+    const state = act(before, A, { type: 'shoot', cell: 40 }, 50_000);
+    expect(see(state, B)).toMatchObject({ turn: A, again: true, endsAt: 50_000 + TURN_MS });
+    expect(game.deadline(state)!.id).not.toBe(game.deadline(before)!.id);
+    expect(refusal(state, B, { type: 'shoot', cell: 0 })).toBe('It is not your turn.');
+  });
+
+  test('so does a hit that sinks a ship, and a miss ends the turn', () => {
+    const state = shoot(shoot(start('streak'), A, 40), A, 41);
+    expect(see(state, A)).toMatchObject({ turn: A, again: true, lastShot: { sunkShip: 4 } });
+    expect(see(shoot(state, A, 99), A)).toMatchObject({ turn: B, again: false });
+  });
+
+  test('when the time runs out after a hit, the turn passes and is not missed', () => {
+    const state = wait(shoot(start('streak'), A, 40));
+    expect(see(state, A)).toMatchObject({ turn: B, again: false });
+    expect(see(state, A).boards[A]!.missed).toBe(0);
+    expect(see(wait(state), A).boards[B]!.missed).toBe(1);
+  });
+
+  test('a player can win in one turn', () => {
+    const state = SHIP_CELLS.reduce((next, cell) => shoot(next, A, cell), start('streak'));
+    expect(see(state, A)).toMatchObject({ phase: 'over', winner: A, end: 'sunk', again: false });
+  });
+});
+
+test.each(['classic', 'salvo', 'streak'] as const)(
+  'bots play %s to the end, and are never refused',
+  (mode) => {
+    checkBots({
+      ...game,
+      setup: (given, seats) => game.setup(given, seats, { mode, turnSeconds: 60 }),
+    });
+  },
+);

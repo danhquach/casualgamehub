@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
 import type { GameClientProps, SeatId } from '@hub/game-sdk';
 import { TurnSign, useAct, useLastMove } from '@hub/game-sdk/ui';
-import type { Action, View } from '../view.ts';
+import { MAX_MISSED_TURNS, type Action, type Mode, type View } from '../view.ts';
 import { Mark } from './Grid.tsx';
 import { Placing } from './Placing.tsx';
 import './style.css';
-import { lastShotText, missedText, statusText } from './text.ts';
+import { lastShotText, missedText, MODE_HELP, modeName, statusText } from './text.ts';
 import { Water } from './Water.tsx';
 
 export default function SeaBattle(props: GameClientProps<View, Action>) {
@@ -38,6 +38,9 @@ export default function SeaBattle(props: GameClientProps<View, Action>) {
 
   return (
     <div className="sea-battle">
+      <p>
+        Mode: <strong>{modeName(view.mode)}</strong>
+      </p>
       <TurnSign
         ref={status}
         icon={shooter?.avatar}
@@ -90,6 +93,31 @@ export default function SeaBattle(props: GameClientProps<View, Action>) {
           </p>
         </>
       )}
+      <Help mode={view.mode} />
     </div>
+  );
+}
+
+/** With the mode that is played first. */
+function Help({ mode }: { mode: Mode }) {
+  const modes = Object.keys(MODE_HELP) as Mode[];
+  return (
+    <details>
+      <summary>How to play</summary>
+      <p>
+        Place five ships, then take turns to shoot at the other fleet. Whoever sinks all ships first
+        wins at once. Who lets {MAX_MISSED_TURNS} turns in a row pass without a shot loses.
+      </p>
+      <ul>
+        {modes
+          .sort((a, b) => Number(b === mode) - Number(a === mode))
+          .map((each) => (
+            <li key={each}>
+              <strong>{modeName(each)}</strong>
+              {each === mode && ' (this match)'}: {MODE_HELP[each]}
+            </li>
+          ))}
+      </ul>
+    </details>
   );
 }
