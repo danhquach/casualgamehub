@@ -107,6 +107,8 @@
 @media (min-width: 44rem) {
   .match3-battle {
     grid-template-columns: minmax(0, 1fr) auto;
+    /* Also right without a layout to choose, as for spectators. */
+    column-gap: 0;
   }
 
   .match3-battle > * {
@@ -124,6 +126,7 @@
     grid-area: 1 / 2;
     align-self: center;
     gap: 0 1rem;
+    margin-left: 0.75rem;
   }
 
   .match3-battle-players {
