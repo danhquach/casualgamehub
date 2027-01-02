@@ -118,3 +118,30 @@ test('after the match, the final standings', () => {
   expect(html).toMatch(/1st place: .*seat-2.*2nd place: .*seat-1.*3rd place: .*seat-3/);
   expect(html).not.toContain('<button');
 });
+
+test('the seat and the buttons of the player on turn stand out, with the time', () => {
+  const mine = render(seat(1));
+  expect(mine).toMatch(/class="turn-sign act"/);
+  expect(mine).toContain('class="poker-actions turn"');
+  expect(mine).toContain('Your move: 0:01');
+  const other = render(seat(2), { options: null });
+  expect(other).not.toMatch(/turn-sign act|poker-actions turn|Your move/);
+});
+
+test('who won is marked with the amount', () => {
+  const pots = [
+    { amount: 1600, seats: [seat(1), seat(2)] },
+    { amount: 20, seats: [seat(2)] },
+  ];
+  const html = render(null, { pots, phase: 'result', turn: null, options: null });
+  expect(html.match(/<p class="poker-won">[^<]*/g)).toEqual([
+    '<p class="poker-won">🏆 Shares 1,600',
+    '<p class="poker-won">🏆 Won 20, Shares 1,600',
+  ]);
+  expect(render(null, { pots })).not.toContain('poker-won');
+});
+
+test('cards are dealt at the start of a match, and not when the page is opened later', () => {
+  expect(render(seat(1), { handNumber: 1 })).toContain('poker-card back dealt');
+  expect(render(seat(1))).not.toContain('dealt');
+});

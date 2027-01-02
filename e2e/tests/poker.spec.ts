@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { createRoom, expect, test } from '../players';
+import { createRoom, expect, test, timeToResult } from '../players';
 
 const PHONE_WIDTHS = [360, 320];
 
@@ -53,10 +53,16 @@ test('three players: a timeout, a reload, and a hand with a side pot', async ({ 
 
   // The first one does nothing until the time is up, and folds.
   const slow = await onTurn(pages);
+  for (const page of pages) {
+    const acting = page === slow ? 1 : 0;
+    await expect(page.locator('.turn-sign.act')).toHaveCount(acting);
+    await expect(page.locator('.poker-actions.turn')).toHaveCount(acting);
+  }
   await expect(tiles(slow).filter({ hasText: 'Folded' })).toHaveCount(1, { timeout: 25_000 });
   await button(await onTurn(pages.filter((page) => page !== slow)), 'Fold').click();
   // The half of the big blind that nobody called goes back.
   await expect(slow.getByText(/ wins 20\.$/)).toBeVisible();
+  await expect(slow.locator('.poker-seat.won')).toContainText('Won 20');
 
   // Now all three have a different number of chips.
   await expect(slow.getByText('Hand 2.')).toBeVisible({ timeout: 10_000 });
@@ -67,7 +73,11 @@ test('three players: a timeout, a reload, and a hand with a side pot', async ({ 
   await other.reload();
   await expect(myCards(other)).toHaveCount(2);
   expect(await namesOf(myCards(other))).toEqual(before);
+  // Nothing is dealt again.
+  await expect(other.locator('.dealt')).toHaveCount(0);
 
+  // Whoever wins both pots wins the match at once.
+  const toResult = await timeToResult(pages[0]);
   await button(first, 'All in').click();
   await button(first, /^All in: /).click();
   for (let i = 0; i < 2; i++) {
@@ -91,6 +101,8 @@ test('three players: a timeout, a reload, and a hand with a side pot', async ({ 
   await button(pages[1], 'Leave room').click();
   await button(pages[2], 'Leave room').click();
   await expect(pages[0].getByRole('heading', { name: /won[.!]$/ })).toBeVisible();
+  // The last chips are seen before the result covers them.
+  expect(await toResult()).toBeGreaterThan(1900);
   const standings = pages[0].getByRole('region', { name: 'Final standings' }).getByRole('listitem');
   await expect(standings).toHaveCount(3);
   await expect(standings.first()).toContainText('1st place');
@@ -134,9 +146,46 @@ test('an amount that is not allowed cannot be bet', async ({ openPlayers }) => {
 
   const other = await onTurn(pages);
   expect(other).not.toBe(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const each of pages) {
+    await each.evaluate(() => {
+      const chips: string[] = [];
+      Object.assign(window, { chips });
+      new MutationObserver((changes) => {
+        for (const { addedNodes } of changes) chips.push(...Array.from(addedNodes, () => 'chips'));
+      }).observe(document.querySelector('.poker-sky')!, { childList: true });
+    });
+  }
+  const moved = (each: Page) =>
+    each.evaluate(() => (window as unknown as { chips: string[] }).chips.length);
   await button(other, 'Call 30').click();
   await expect(board(other)).toHaveCount(3);
+  await expect(other.locator('.poker-table .dealt')).toHaveCount(3);
+  // The bets of both go to the pot, and only without movement they are there at once.
+  await expect.poll(() => moved(other)).toBe(2);
+  await expect(board(page)).toHaveCount(3);
+  expect(await moved(page)).toBe(0);
+  const moving = await page
+    .locator('.poker')
+    .evaluate((game) => game.getAnimations({ subtree: true }).length);
+  expect(moving).toBe(0);
   await expect(other.getByText('Pot: 100')).toBeVisible();
+
+  // The next card comes alone, and at the end the pot goes to who won.
+  const first = await onTurn(pages);
+  await button(first, 'Check').click();
+  await button(await onTurn(pages.filter((each) => each !== first)), 'Check').click();
+  await expect(board(other)).toHaveCount(4);
+  const order = await other
+    .locator('.poker-table .dealt')
+    .last()
+    .evaluate((card: HTMLElement) => card.style.getPropertyValue('--order'));
+  expect(Number(order)).toBe(0);
+  expect(await moved(other)).toBe(2);
+  await button(await onTurn(pages), 'Fold').click();
+  await expect(other.locator('.poker-seat.won')).toContainText('Won 100');
+  await expect.poll(() => moved(other)).toBe(3);
+  expect(await moved(page)).toBe(0);
 });
 
 test('eight players on small phones', async ({ openPlayers }) => {

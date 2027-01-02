@@ -52,7 +52,7 @@ The picture is `src/client/art/picture.webp` of the game, 480 by 360 pixels, and
 ## 4. Write the screen
 
 - It gets new props all the time: names change, players go offline, a new view arrives while an action is on its way.
-- `@hub/game-sdk/ui` has `TurnSign`, which shows above the board whose turn it is and the time left, `TimeLeft`, only the countdown, and `useAct`, which sends actions and gives the reason when one is refused.
+- `@hub/game-sdk/ui` has `TurnSign`, which shows above the board whose turn it is and the time left, `TimeLeft`, only the countdown, `useAct`, which sends actions and gives the reason when one is refused, and `fly`, which lets something fly from one place to another. Check for reduced motion before you call it.
 - Use the colours and classes of the hub, so the game follows light and dark mode:
   - colours: `--card`, `--text`, `--muted`, `--line`, `--accent`, `--on-accent`, `--good`, `--bad`
   - classes: `row`, `field`, `main` (the most important button), `muted`

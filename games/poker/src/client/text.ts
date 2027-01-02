@@ -1,3 +1,4 @@
+import type { SeatId } from '@hub/game-sdk';
 import { rankOf, suitOf } from '../cards.ts';
 import type { PlayerView, Pot, View } from '../view.ts';
 
@@ -71,6 +72,20 @@ function resultText({ pots, players }: View, me: PlayerView | null, nameOf: Name
       return `${new Intl.ListFormat('en').format(who)} ${verb} ${chipsText(amount)}${how}.`;
     })
     .join(' ');
+}
+
+/** What a player won in this hand, for their place at the table. */
+export function wonText({ pots, turn }: View, seat: SeatId): string {
+  if (turn !== null) return '';
+  const won = pots.filter(({ seats }) => seats.includes(seat));
+  const sum = (parts: readonly Pot[]) => chipsText(parts.reduce((all, { amount }) => all + amount, 0));
+  const alone = won.filter(({ seats }) => seats.length === 1);
+  const shared = won.filter(({ seats }) => seats.length > 1);
+  const texts = [
+    alone.length > 0 && `Won ${sum(alone)}`,
+    shared.length > 0 && `Shares ${sum(shared)}`,
+  ].filter(Boolean);
+  return texts.length > 0 ? `🏆 ${texts.join(', ')}` : '';
 }
 
 /** What happened last. */
