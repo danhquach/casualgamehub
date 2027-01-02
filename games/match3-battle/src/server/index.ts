@@ -13,6 +13,7 @@ import {
   type Move,
   type PlayerView,
   type SkillUse,
+  type Swap,
   type View,
 } from '../view.ts';
 import { bot } from './bot.ts';
@@ -28,7 +29,8 @@ export interface State {
   phase: View['phase'];
   /** Exactly what everyone sees. */
   players: [PlayerView, PlayerView];
-  endsAt: number;
+  /** When the phase ends. Null while waiting, which has no time limit. */
+  endsAt: number | null;
   winner: View['winner'];
   end: View['end'];
 }
@@ -67,7 +69,7 @@ function play(
   { now, rng }: Ctx,
   me: PlayerView,
   other: PlayerView,
-  { from, to }: Action,
+  { from, to }: Swap,
   maxHealth: number,
 ) {
   const { steps, groups, board, replaced } = playSwap(me.board, from, to, rng);
@@ -93,6 +95,17 @@ function play(
   return { me: { ...me, board, charge, readyAt, move }, other };
 }
 
+/** Once both are ready, the gems are drawn and the countdown starts. */
+function setReady({ now, rng }: Ctx, state: State, index: number, ready: boolean): State {
+  const change = (each: PlayerView, i: number) => (i === index ? { ...each, ready } : each);
+  const [a, b] = state.players;
+  const players: State['players'] = [change(a, 0), change(b, 1)];
+  if (!players.every((each) => each.ready)) return { ...state, players };
+  const endsAt = now + READY_MS;
+  const begin = (each: PlayerView) => ({ ...each, board: newBoard(rng), readyAt: endsAt });
+  return { ...state, phase: 'ready', players: [begin(players[0]), begin(players[1])], endsAt };
+}
+
 function finish(state: State, end: NonNullable<View['end']>, winner: PlayerView | null): State {
   return { ...state, phase: 'over', end, winner: winner?.seat ?? null };
 }
@@ -109,30 +122,35 @@ export const game: GameModule<State, Action, View, ConfigOf<typeof manifest>> = 
   manifest,
   actionSchema,
 
-  setup({ now, rng }, seats, config) {
-    const endsAt = now + READY_MS;
+  setup(_ctx, seats, config) {
     const player = (index: number): PlayerView => ({
       seat: seats[index]!,
+      ready: false,
       health: config.health,
       defence: 0,
       charge: KINDS.map(() => 0),
       damage: 0,
-      board: newBoard(rng),
-      readyAt: endsAt,
+      // Not drawn yet, so waiting gives no time to plan.
+      board: [],
+      readyAt: 0,
       move: null,
     });
     const players: State['players'] = [player(0), player(1)];
-    return { config, phase: 'ready', players, endsAt, winner: null, end: null };
+    return { config, phase: 'waiting', players, endsAt: null, winner: null, end: null };
   },
 
   applyAction(ctx, state, seat, action) {
     const { phase, players, config } = state;
     if (phase === 'over') return refuse('The match is over.');
-    if (phase === 'ready') return refuse('The match has not started yet.');
     const index = players.findIndex((player) => player.seat === seat);
     const me = players[index]!;
+    if (action.type === 'ready') {
+      if (phase !== 'waiting') return refuse('The match is starting already.');
+      return { ok: true, state: setReady(ctx, state, index, action.ready) };
+    }
+    if (phase !== 'playing') return refuse('The match has not started yet.');
     // The deadline can be a little late.
-    if (ctx.now >= state.endsAt) return refuse('The time is up.');
+    if (ctx.now >= state.endsAt!) return refuse('The time is up.');
     if (ctx.now < me.readyAt - EARLY_MS) return refuse('Your gems are still falling.');
     const problem = swapProblem(me.board, action.from, action.to);
     if (problem) return refuse(problem);
@@ -150,13 +168,13 @@ export const game: GameModule<State, Action, View, ConfigOf<typeof manifest>> = 
   },
 
   deadline({ phase, endsAt }) {
-    return phase === 'over' ? null : { id: phase, at: endsAt };
+    return phase === 'over' || endsAt === null ? null : { id: phase, at: endsAt };
   },
 
   onDeadline(_ctx, state) {
     if (state.phase === 'playing') return finishByTime(state);
     // Counted from the plan, so a late timer does not make the match longer.
-    return { ...state, phase: 'playing', endsAt: state.endsAt + state.config.minutes * 60_000 };
+    return { ...state, phase: 'playing', endsAt: state.endsAt! + state.config.minutes * 60_000 };
   },
 
   viewFor({ phase, players, config, endsAt, winner, end }) {

@@ -54,10 +54,23 @@ A line does nothing but charge the skill of its element. All skills start empty,
 
 ## Start, end and ties
 
-- The boards can be seen for 3 seconds before the first swap is possible.
+- The match starts when both players have pressed **Ready**. Everyone sees who is ready. Until the other one is, too, a player can take it back. Bots are ready by themselves, and a rematch asks again.
+- Until then there are no gems, so waiting gives no time to plan, and the time of the match does not run. There is no time limit for it: an idle player holds the match until someone leaves. Who leaves loses, as during the match.
+- Then the gems are drawn, and can be seen for 3 seconds before the first swap is possible.
 - Who has no health left loses at once. Actions are carried out one at a time, in the order in which they reach the server, and each one completely. So both can never lose together: the first one wins.
 - A match has a time limit. No swap counts after it. When it is over, more health wins. With the same health, more damage dealt wins (without what defence took). If that is the same, too, it is a draw.
 - A player who leaves loses. For someone who is offline, the match goes on: it is short, and they can come back.
+
+## Layout
+
+On a wide screen, both boards are next to each other. Each player chooses for their own screen, before or during the match:
+
+| Choice | Default | Other |
+|---|---|---|
+| Side of the own board | Left | Right |
+| Size of the own board | As large as the other one | Larger, with the skills next to it instead of below |
+
+The choice is saved on the device (`match3-battle.layout` in `localStorage`), as one of four known texts. Anything else there gives the default. It is never sent. On a phone, the own board is always the large one, below the small one of the opponent, so there is nothing to choose.
 
 ## Settings
 

@@ -4,8 +4,11 @@ import type { Action, View } from '../view.ts';
 
 /** Half of the time it finds the swap that clears the most gems, otherwise any. */
 export const bot: GameModule<unknown, Action, View>['bot'] = ({ now, rng }, view, seat) => {
+  const { board, ready, readyAt } = view.players.find((player) => player.seat === seat)!;
+  if (view.phase === 'waiting' && !ready) {
+    return { action: { type: 'ready', ready: true }, waitMs: 800 + rng.int(1200) };
+  }
   if (view.phase !== 'playing') return null;
-  const { board, readyAt } = view.players.find((player) => player.seat === seat)!;
   const swaps = board.flatMap((_, from) =>
     neighboursOf(from)
       .filter((to) => to > from && swapProblem(board, from, to) === null)

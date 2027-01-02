@@ -13,6 +13,7 @@ import {
   STEP_MS,
   type Action,
   type PlayerView,
+  type Swap,
 } from '../view';
 import { game, READY_MS, type State } from './index';
 import { freeze, MAX_STEPS } from './play';
@@ -23,10 +24,15 @@ const CONFIG = { health: 150, minutes: 3 } as const;
 const END = READY_MS + 3 * 60_000;
 
 const ctx = (now = READY_MS, seed = 'gems') => ({ now, rng: seededRng(seed) });
-const start = (): State => game.onDeadline(ctx(), game.setup(ctx(0), [A, B], CONFIG), 'ready');
-const swap = (from: number, to: number): Action => ({ type: 'swap', from, to });
+const ready = (is = true): Action => ({ type: 'ready', ready: is });
+/** Nobody is ready yet. */
+const setup = (): State => game.setup(ctx(0), [A, B], CONFIG);
+/** Both are ready at 0, and the countdown runs. */
+const countdown = (): State => act(act(setup(), A, ready(), 0), B, ready(), 0);
+const start = (): State => game.onDeadline(ctx(), countdown(), 'ready');
+const swap = (from: number, to: number): Swap => ({ type: 'swap', from, to });
 
-function swapsOf(board: Board): Action[] {
+function swapsOf(board: Board): Swap[] {
   return board.flatMap((_, cell) =>
     neighboursOf(cell)
       .filter((other) => swapProblem(board, cell, other) === null)
@@ -78,6 +84,8 @@ test('keeps to the contract', () => {
   checkGame(game, {
     act(state, seat, rng) {
       const { board } = state.players.find((player) => player.seat === seat)!;
+      if (state.phase === 'waiting') return rng.int(6) ? ready(rng.int(4) > 0) : swap(0, 1);
+      if (rng.int(20) === 0) return ready(false);
       const swaps = swapsOf(board);
       if (rng.int(8) === 0) return swap(rng.int(CELLS), rng.int(CELLS));
       return swaps[rng.int(swaps.length)]!;
@@ -121,9 +129,62 @@ test('the state has nothing that players do not see', () => {
   }
 });
 
+describe('getting ready', () => {
+  test('without both players, nothing starts and there are no gems to look at', () => {
+    for (const state of [setup(), act(setup(), B, ready())]) {
+      expect(state.phase).toBe('waiting');
+      expect(game.deadline(state)).toBeNull();
+      expect(refusal(state, A, swap(0, 1))).toContain('not started');
+      for (const viewer of [A, B, 'spectator'] as const) {
+        const { players, endsAt } = game.viewFor(state, viewer);
+        expect(players.map(({ board }) => board)).toEqual([[], []]);
+        expect(endsAt).toBeNull();
+      }
+    }
+    const one = game.viewFor(act(setup(), B, ready()), 'spectator');
+    expect(one.players.map((player) => player.ready)).toEqual([false, true]);
+  });
+
+  test('the countdown starts when the second one is ready, whoever that is', () => {
+    for (const [first, second] of [[A, B], [B, A]] as const) {
+      const state = act(act(setup(), first, ready(), 1000), second, ready(), 90_000);
+      expect(state.phase).toBe('ready');
+      expect(game.deadline(state)).toEqual({ id: 'ready', at: 90_000 + READY_MS });
+      for (const { board, readyAt } of state.players) {
+        expect(board).toHaveLength(CELLS);
+        expect(readyAt).toBe(90_000 + READY_MS);
+      }
+      const running = game.onDeadline(ctx(90_000 + READY_MS), state, 'ready');
+      // The time of the match did not run before.
+      expect(game.deadline(running)!.at).toBe(90_000 + END);
+    }
+  });
+
+  test('can be taken back until then, and not later', () => {
+    const back = act(act(setup(), A, ready()), A, ready(false));
+    expect(back.players[0].ready).toBe(false);
+    expect(act(back, B, ready()).phase).toBe('waiting');
+    expect(refusal(countdown(), A, ready(false), 0)).toContain('starting already');
+    expect(refusal(start(), A, ready(false))).toContain('starting already');
+  });
+
+  test('saying it twice does not count for the other player', () => {
+    expect(act(act(setup(), A, ready()), A, ready()).phase).toBe('waiting');
+  });
+
+  test('stays when a player goes offline, and who leaves loses', () => {
+    const state = act(setup(), A, ready());
+    expect(game.onSeatStatus(ctx(), state, A, 'offline')).toBe(state);
+    const over = game.onSeatStatus(ctx(), state, B, 'left');
+    expect(over).toMatchObject({ phase: 'over', winner: A, end: 'left' });
+    expect(game.deadline(over)).toBeNull();
+    expect(refusal(over, A, ready(false))).toContain('over');
+  });
+});
+
 describe('time', () => {
   test('nobody can swap before the start', () => {
-    const state = game.setup(ctx(0), [A, B], CONFIG);
+    const state = countdown();
     expect(game.deadline(state)).toEqual({ id: 'ready', at: READY_MS });
     expect(refusal(state, A, swapsOf(state.players[0].board)[0]!)).toContain('not started');
     const running = game.onDeadline(ctx(READY_MS + 500), state, 'ready');
@@ -334,7 +395,7 @@ test('who leaves loses, and offline players can come back', () => {
   const over = game.onSeatStatus(ctx(), state, A, 'left');
   expect(over).toMatchObject({ phase: 'over', winner: B, end: 'left' });
   expect(game.onSeatStatus(ctx(), over, B, 'left')).toBe(over);
-  const early = game.onSeatStatus(ctx(0), game.setup(ctx(0), [A, B], CONFIG), B, 'left');
+  const early = game.onSeatStatus(ctx(0), countdown(), B, 'left');
   expect(early.winner).toBe(A);
 });
 
@@ -346,6 +407,10 @@ test('a swap that is not possible is refused', () => {
 test.each([
   null,
   {},
+  { type: 'ready' },
+  { type: 'ready', ready: 1 },
+  { type: 'ready', ready: 'true' },
+  { type: 'ready', ready: true, seat: 'seat-2' },
   { type: 'swap', from: 0 },
   { type: 'swap', from: -1, to: 0 },
   { type: 'swap', from: 63, to: 64 },

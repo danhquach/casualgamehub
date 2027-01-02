@@ -237,6 +237,10 @@ test('Poker', async ({ openPlayers }) => {
 test('Match-3 Battle', async ({ openPlayers }) => {
   const pages = await openPlayers(3);
   await start('Match-3 Battle', pages);
+  await button(pages[0], 'Ready').click();
+  await expect(button(pages[0], 'Wait, not ready')).toBeVisible();
+  await expectAccessible(...pages);
+  await button(pages[1], 'Ready').click();
   const grid = pages[0].getByRole('grid', { name: 'Your gems' });
   await expect(grid).toHaveAttribute('aria-disabled', 'false');
   await expectAccessible(pages[0], pages[2]);
