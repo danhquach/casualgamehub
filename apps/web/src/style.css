@@ -132,6 +132,12 @@ main .match {
   filter: grayscale(0.7) brightness(0.8);
 }
 
+/* A game can keep its board in sight. */
+.beside ~ .board {
+  grid-area: 2 / 1;
+  filter: none;
+}
+
 .ending {
   z-index: 1;
   position: relative;
@@ -162,6 +168,27 @@ main .match {
 
 .lost .ending-card {
   border-color: var(--line);
+}
+
+.beside.ending {
+  padding: 0 0 0.5rem;
+  background: none;
+  animation-name: ending-wait;
+}
+
+.beside .ending-card {
+  position: static;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.beside .ending-picture {
+  font-size: 2rem;
+}
+
+.beside .ending-result {
+  font-size: 1.25rem;
 }
 
 .ending-card:focus {
@@ -224,6 +251,13 @@ main .match {
   from {
     pointer-events: none;
     opacity: 0;
+  }
+}
+
+/* It is not on top of anything, so it is seen at once. */
+@keyframes ending-wait {
+  from {
+    pointer-events: none;
   }
 }
 

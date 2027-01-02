@@ -115,6 +115,58 @@
   height: 2.25rem;
 }
 
+/* The hand that won is higher, with a thick frame and a star. */
+.poker-card.best {
+  position: relative;
+  outline: 3px solid #ffd23f;
+  box-shadow: 0 0 0 5px #1c1e26;
+  transform: translateY(-0.25rem);
+}
+
+.poker-card.best::after {
+  content: '★';
+  position: absolute;
+  inset: auto 0 -0.875rem;
+  width: 1.125rem;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: #1c1e26;
+  color: #ffd23f;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  text-align: center;
+}
+
+.poker-card.rest {
+  background: #c9ccd6;
+}
+
+.poker-card.rest.red {
+  color: #8c1c16;
+}
+
+/* Room for the frame and the star. On a small phone, that can take a second line. */
+.poker-cards:has(.best) {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.5rem 0.25rem 0.75rem;
+}
+
+.poker-seat .poker-cards {
+  min-height: 2rem;
+}
+
+.poker-pots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 1rem;
+}
+
+.poker-table .poker-cards {
+  justify-content: center;
+}
+
 .poker-table .poker-card,
 .poker-moves .poker-card {
   height: 2.75rem;
@@ -188,32 +240,75 @@
   bottom: 0;
   display: grid;
   gap: 0.5rem;
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--line);
+  padding: 0.5rem;
+  border: 3px solid var(--line);
+  border-radius: 0.5rem;
   background: var(--card);
 }
 
-.poker-actions.turn {
+/* Above the buttons, without moving them. */
+.poker-notes {
+  position: absolute;
+  z-index: 3;
+  inset: auto 0 100%;
+  display: grid;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.poker-notes:empty {
+  display: none;
+}
+
+.poker-notes > * {
   padding: 0.5rem;
   border: 3px solid var(--accent);
   border-radius: 0.5rem;
+  background: var(--card);
+}
+
+.poker-confirm {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.poker-confirm p {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+/* Only focused by the game itself, so that the question is read. */
+.poker-confirm:focus {
+  outline: none;
+}
+
+.poker-actions.turn {
+  border-color: var(--accent);
 }
 
 .poker-time {
-  color: var(--accent);
+  color: var(--muted);
   font-weight: 700;
   text-align: center;
+}
+
+.turn > .poker-time {
+  color: var(--accent);
 }
 
 /* On a phone on its side, it would cover the table. */
 @media (max-height: 30rem) {
   .poker-actions {
-    position: static;
+    position: relative;
+    bottom: auto;
   }
 }
 
 .poker-actions button {
-  padding: 0.5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.25rem;
 }
 
 .poker-bet {
@@ -231,13 +326,11 @@
 
 .poker-presets {
   display: grid;
-  grid-template-columns: repeat(4, auto);
-  gap: 0.25rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
 }
 
 .poker-presets button {
-  min-height: 2.25rem;
-  padding: 0.25rem;
   font-size: 0.875rem;
 }
 
@@ -256,11 +349,31 @@
   border-color: var(--bad);
 }
 
+/* Folding is far from the button that is used most. */
 .poker-moves {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) 6rem minmax(0, 4fr);
+  align-items: center;
   gap: 0.5rem;
 }
 
+/* As high with one line of text as with two. */
 .poker-moves button {
-  flex: 1;
+  height: 3rem;
+  line-height: 1.2;
+}
+
+.poker-moves .poker-fold {
+  border: 2px dashed var(--bad);
+  color: var(--bad);
+}
+
+.poker summary {
+  min-height: 1.5rem;
+  cursor: pointer;
+}
+
+.poker details > ul {
+  padding-left: 1.25rem;
+  list-style: disc;
 }

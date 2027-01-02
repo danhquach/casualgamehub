@@ -12,7 +12,7 @@ import {
 } from '../view.ts';
 import { bot } from './bot.ts';
 import { act, leave, optionsOf, splitPots, startHand, type Hand } from './hand.ts';
-import { categoryOf, handValue } from './hand-value.ts';
+import { bestFive, categoryOf, handValue } from './hand-value.ts';
 
 /** No-limit hold'em: hand after hand, until one player has all the chips. */
 
@@ -239,6 +239,8 @@ export const game: Rules = {
     const { phase, handNumber, players, hand, last, button } = state;
     const { blinds, blindsDoubleAt, endsAt } = state;
     const { street, board, turn, result } = hand;
+    // If all others folded, nothing is shown.
+    const compared = result !== null && hand.players.filter(({ folded }) => !folded).length > 1;
     const collected = hand.players.map((each) => ({ ...each, paid: each.total - each.bet }));
 
     function playerView(player: Player): PlayerView {
@@ -247,13 +249,26 @@ export const game: Rules = {
       const dealt = hand.players.find((each) => each.seat === seat);
       if (!dealt) {
         const nothing = { stack: 0, bet: 0, did: null, cards: null, category: null };
-        return { ...common, ...nothing, folded: true };
+        return { ...common, ...nothing, folded: true, showdown: null, best: null };
       }
       const { stack, bet, folded, did, cards } = dealt;
-      const visible = seat === viewer || !!result?.shown.includes(seat);
+      const shown = !!result?.shown.includes(seat);
+      const visible = seat === viewer || shown;
       const category =
         visible && board.length > 0 ? categoryOf(handValue([...cards, ...board])) : null;
-      return { ...common, stack, bet, folded, did, cards: visible ? cards : null, category };
+      const won = shown && result!.pots.some(({ seats }) => seats.includes(seat));
+      return {
+        ...common,
+        stack,
+        bet,
+        folded,
+        did,
+        cards: visible ? cards : null,
+        category,
+        showdown: compared && !folded ? (shown ? 'shown' : 'beaten') : null,
+        // The cards on the table first, so that equal hands have the same ones of them.
+        best: won ? bestFive([...board, ...cards]) : null,
+      };
     }
 
     return {

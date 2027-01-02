@@ -79,6 +79,7 @@ test('the screen shows whose turn it is', () => {
         send={() => Promise.resolve({ ok: true })}
         now={() => 0}
         holdResult={() => {}}
+        setResultLook={() => {}}
       />,
     );
   expect(render('seat-1')).toContain('Your turn');

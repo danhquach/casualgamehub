@@ -225,7 +225,7 @@ test('Poker', async ({ openPlayers }) => {
   await button(first, 'Fold').click();
   const second = await showing('Your turn.', players.filter((page) => page !== first));
   await button(second, 'Fold').click();
-  await expect(first.getByText(/ wins \d+\.$/)).toBeVisible();
+  await expect(first.getByText(/ won \d+\. Everyone else folded\.$/)).toBeVisible();
   await expectAccessible(first, second);
   await button(first, 'Leave room').click();
   await button(second, 'Leave room').click();

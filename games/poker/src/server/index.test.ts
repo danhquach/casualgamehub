@@ -136,6 +136,89 @@ describe('cards', () => {
   });
 });
 
+describe('the end of a hand', () => {
+  // An ace, 7, 8, 10 and jack on the table.
+  const BOARD = [50, 22, 27, 32, 37];
+  /** The player left of the button has three aces, the next one kings, and the button nothing. */
+  function rigged(): State {
+    const state = setup();
+    const own = [[48, 49], [44, 45], [0, 5]] as [number, number][];
+    const players = state.hand.players.map((each, i) => ({ ...each, cards: own[i]! }));
+    return { ...state, hand: { ...state.hand, players, deck: BOARD } };
+  }
+  const passive = (state: State) =>
+    act(state, { type: optionsOf(state.hand)!.call ? 'call' : 'check' });
+  function toRiver(state: State): State {
+    while (state.hand.street !== 'river') state = passive(state);
+    return state;
+  }
+  function toEnd(state: State): State {
+    while (state.phase === 'playing') state = passive(state);
+    return state;
+  }
+  const see = (state: State, viewer: SeatId | 'spectator' = 'spectator') =>
+    state.hand.players.map(
+      ({ seat: of }) => game.viewFor(state, viewer).players.find((each) => each.seat === of)!,
+    );
+
+  test('without a bet on the river, who is left of the button shows first', () => {
+    const state = toEnd(rigged());
+    const [first, second, third] = see(state);
+    expect(first).toMatchObject({
+      showdown: 'shown',
+      cards: [48, 49],
+      category: 'Three of a kind',
+      best: [50, 32, 37, 48, 49],
+    });
+    const hidden = { showdown: 'beaten', cards: null, category: null, best: null };
+    expect(second).toMatchObject(hidden);
+    expect(third).toMatchObject(hidden);
+    // Only their own player knows what they were.
+    expect(see(state, second!.seat).map(({ cards }) => cards)).toEqual([[48, 49], [44, 45], null]);
+  });
+
+  test('the last one to bet on the river shows first, and the next ones if they are not beaten', () => {
+    const river = toRiver(rigged());
+    const state = toEnd(act(passive(passive(river)), { type: 'raise', to: 100 }));
+    expect(see(state).map(({ showdown }) => showdown)).toEqual(['shown', 'beaten', 'shown']);
+    expect(see(state).map(({ best }) => best !== null)).toEqual([true, false, false]);
+  });
+
+  test('with someone all in, everyone who did not fold shows', () => {
+    const state = allIn(act(rigged(), { type: 'fold' }));
+    expect(see(state).map(({ showdown }) => showdown)).toEqual(['shown', 'shown', null]);
+  });
+
+  test('a beaten hand stays hidden when the match is over', () => {
+    const state = toEnd(rigged());
+    const [winner, beaten, other] = state.hand.players.map((each) => each.seat);
+    const over = status(status(state, beaten!, 'left'), other!, 'left');
+    expect(over.phase).toBe('over');
+    for (const viewer of [winner!, 'spectator'] as const) {
+      expect(see(over, viewer)[1]).toMatchObject({ showdown: 'beaten', cards: null, category: null });
+    }
+  });
+
+  test.each([
+    ['bet', (state: State) => act(toRiver(state), { type: 'raise', to: 100 })],
+    ['checked', (state: State) => passive(toRiver(state))],
+    ['called', (state: State) => passive(state)],
+  ])('when all others fold, the last one who %s wins at once and shows nothing', (_, before) => {
+    let state = before(rigged());
+    const last = state.hand.players.find(
+      ({ did }) => did === 'raise' || did === 'check' || did === 'call',
+    )!.seat;
+    while (state.phase === 'playing') {
+      expect(state.hand.turn).not.toBe(last);
+      state = act(state, { type: 'fold' });
+    }
+    expect(state.hand.result).toMatchObject({ pots: [{ seats: [last] }], shown: [] });
+    for (const each of see(state)) {
+      expect(each).toMatchObject({ showdown: null, cards: null, category: null, best: null });
+    }
+  });
+});
+
 describe('the button and the blinds', () => {
   test('move one place every hand', () => {
     let state = table();
@@ -390,6 +473,8 @@ describe('leaving', () => {
       did: null,
       cards: null,
       category: null,
+      showdown: null,
+      best: null,
     });
     expect(() => act(later, { type: 'fold' }, waiting)).toThrow('You are not playing.');
   });

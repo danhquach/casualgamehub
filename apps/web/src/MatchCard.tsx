@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { SeatInfo } from '@hub/game-sdk';
+import type { ResultLook, SeatInfo } from '@hub/game-sdk';
 import type { ChosenGame, MatchInfo, Player, RoomPlayer } from '@hub/protocol';
 import { games } from '@hub/registry';
 import { screens } from '@hub/registry/client';
@@ -53,6 +53,7 @@ export function MatchCard(props: Props) {
   // The game can hold the result back, once it has the last view. That comes after the status.
   const [held, setHeld] = useState(false);
   const [ready, setReady] = useState(false);
+  const [look, setLook] = useState<ResultLook>({});
   const over = match.status === 'over';
   const board = useRef<HTMLDivElement>(null);
   const boardHadFocus = useRef(false);
@@ -78,6 +79,18 @@ export function MatchCard(props: Props) {
       {isHost && <ChangeGame onChange={props.onChangeGame} />}
     </>
   );
+  const popup = ending && ready && !held && (
+    <Ending
+      {...{ ending, result, look, boardHadFocus }}
+      onClose={() => {
+        setClosed(true);
+        // The button is gone, and the focus with it.
+        heading.current?.querySelector('h2')?.focus();
+      }}
+    >
+      {next}
+    </Ending>
+  );
   return (
     <section className="card match">
       {/* Read aloud when it becomes the result. The key lets it take the focus if nothing has it. */}
@@ -93,8 +106,10 @@ export function MatchCard(props: Props) {
         </p>
       )}
       <div className={playing || held ? 'stage' : 'stage over'}>
+        {/* Before the board if it is above it, also for the keyboard. */}
+        {look.beside && popup}
         {/* Out of reach while the result covers it. */}
-        <div className="board" ref={board} inert={ending !== null}>
+        <div className="board" ref={board} inert={ending !== null && !look.beside}>
           {view && (
             <ScreenGuard>
               <Suspense fallback={<p>Loading the game…</p>}>
@@ -107,23 +122,13 @@ export function MatchCard(props: Props) {
                   send={onAct}
                   now={now}
                   holdResult={setHeld}
+                  setResultLook={setLook}
                 />
               </Suspense>
             </ScreenGuard>
           )}
         </div>
-        {ending && ready && !held && (
-          <Ending
-            {...{ ending, result, boardHadFocus }}
-            onClose={() => {
-              setClosed(true);
-              // The button is gone, and the focus with it.
-              heading.current?.querySelector('h2')?.focus();
-            }}
-          >
-            {next}
-          </Ending>
-        )}
+        {!look.beside && popup}
       </div>
       {!ending && next}
     </section>

@@ -2,7 +2,7 @@ import type { SeatId, SeatInfo } from '@hub/game-sdk';
 import type { PlayerView, View } from '../view.ts';
 import { Cards, Chips, HiddenCards } from './Cards.tsx';
 import { stepOf } from './motion.ts';
-import { chipsText, didText, placeText, wonText } from './text.ts';
+import { beatenText, chipsText, didText, placeText, wonText } from './text.ts';
 
 interface Props {
   view: View;
@@ -18,8 +18,15 @@ export function Seats({ view, mySeat, seats, moving }: Props) {
   const orderOf = (place: number) => (card: number) =>
     moving ? stepOf(card, place, players.length) : null;
 
+  /** What they did, or what became of their cards. */
+  const noteOf = (player: PlayerView) => {
+    if (turn !== null) return didText(player);
+    if (player.folded) return player.place === null ? 'Folded' : '';
+    return beatenText(player, mySeat);
+  };
+
   const tile = (player: PlayerView, i: number) => {
-    const { seat, place, away, stack, folded, cards, category } = player;
+    const { seat, place, away, stack, folded, cards, category, best } = player;
     const { avatar, name } = seats.find(({ id }) => id === seat)!;
     const notes = [seat === mySeat && 'you', away && 'away'].filter(Boolean);
     // Who goes out in this hand is still shown with their cards until the next one.
@@ -46,21 +53,26 @@ export function Seats({ view, mySeat, seats, moving }: Props) {
             placeText(place)
           )}
         </p>
-        {inHand &&
-          (cards ? (
-            <Cards
-              key={handNumber}
-              cards={cards}
-              label={`Cards of ${name}`}
-              order={orderOf(i)}
-            />
-          ) : (
-            <HiddenCards key={handNumber} order={orderOf(i)} />
-          ))}
-        {inHand && category && <p>{category}</p>}
-        {turn !== null && place === null && <p>{didText(player) || '\u{a0}'}</p>}
-        {turn === null && place === null && folded && <p>Folded</p>}
-        {won && <p className="poker-won">{won}</p>}
+        {/* The same lines all the time, so that nothing below moves during a hand. */}
+        {!inHand ? (
+          <p className="poker-cards" />
+        ) : cards ? (
+          <Cards
+            key={handNumber}
+            cards={cards}
+            label={`Cards of ${name}`}
+            order={orderOf(i)}
+            best={best}
+          />
+        ) : (
+          <HiddenCards key={handNumber} order={orderOf(i)} />
+        )}
+        <p>{(inHand && category) || '\u{a0}'}</p>
+        {won ? (
+          <p className="poker-won">{won}</p>
+        ) : (
+          <p>{(place === null || turn === null ? noteOf(player) : '') || '\u{a0}'}</p>
+        )}
       </li>
     );
   };

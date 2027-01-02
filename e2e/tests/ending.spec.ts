@@ -11,11 +11,11 @@ const heading = (page: Page, name: string | RegExp) => page.getByRole('heading',
 const SHOWN = { timeout: 15_000 };
 test.describe.configure({ timeout: 90_000 });
 
-/** Poker, where the last of two hosts to stay wins at once. */
+/** Sea Battle, where who stays wins at once. */
 async function play(pages: Page[]) {
   const [alice, bob, carol] = pages as [Page, Page, Page];
   await alice.goto('./');
-  await createRoom(alice, 'Poker');
+  await createRoom(alice, 'Sea Battle');
   for (const page of [bob, carol]) await page.goto(alice.url());
   await carol.getByLabel('Only watch').check();
   await expect(
@@ -23,7 +23,7 @@ async function play(pages: Page[]) {
   ).toHaveCount(1);
   await button(alice, 'Start').click();
   // What is below the game moves down when it appears, and a click would miss it.
-  for (const page of pages) await expect(page.getByRole('region', { name: 'Table' })).toBeVisible();
+  for (const page of pages) await expect(page.locator('.sea-battle')).toBeVisible();
 }
 
 test('the result covers the board, can be closed, and does not come back', async ({
@@ -79,7 +79,7 @@ test('someone who lost sees and hears that, and someone without sound only sees 
   await play([alice, bob, carol]);
   await button(carol, 'Sound').click();
   // Browsers play no sound before that.
-  await heading(bob, 'Poker').click();
+  await heading(bob, 'Sea Battle').click();
   await button(alice, 'Leave room').click();
   await expect(heading(bob, /^You lost\. .* won\.$/)).toBeVisible();
   await expect(bob.locator('.ending.lost')).toBeVisible(SHOWN);

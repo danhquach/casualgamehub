@@ -15,6 +15,14 @@ export interface SeatInfo {
   status: SeatStatus;
 }
 
+/** How the hub shows the result of the match. */
+export interface ResultLook {
+  /** One line more, such as what the winner won with. */
+  note?: string;
+  /** Above the board instead of on top of it, so that it covers nothing. */
+  beside?: boolean;
+}
+
 export interface GameClientProps<View, Action> {
   /** From `viewFor`. */
   view: View;
@@ -30,6 +38,8 @@ export interface GameClientProps<View, Action> {
   now(): number;
   /** The result of the match waits while this is on, so the last move can be shown first. */
   holdResult(hold: boolean): void;
+  /** Call it, in an effect, whenever the look changes. Without it, the result covers the board. */
+  setResultLook(look: ResultLook): void;
 }
 
 /** The screen of a game: the default export of its `./client`. */
