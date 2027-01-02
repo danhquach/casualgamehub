@@ -34,7 +34,7 @@ export function Me({ chosenName, player, onRename }: Props) {
 
   if (!editing) {
     return (
-      <div className="card">
+      <div className="card me">
         <p className="row">
           You are <PlayerBadge player={player} />{' '}
           {/* Gets the focus back after editing. */}

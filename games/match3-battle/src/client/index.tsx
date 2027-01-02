@@ -39,25 +39,43 @@ interface PlayerProps {
   title: ReactNode;
 }
 
-/** The health, defence and skills of a player. */
-function Stats({ player, maxHealth, title }: Omit<PlayerProps, 'other'>) {
-  const { health, defence } = player;
+/** From here on, the health stands out. */
+const LOW_HEALTH = 0.3;
+
+/** The health and defence of a player, next to their board and as high as it is. */
+function Bars({ player: { health, defence }, maxHealth }: { player: PlayerView; maxHealth: number }) {
+  const low = health <= maxHealth * LOW_HEALTH;
   return (
-    <div className="match3-battle-stats">
-      <h3>{title}</h3>
-      <p>
-        <strong>{health}</strong> of {maxHealth} health
+    <div className="match3-battle-bars">
+      <p className="match3-battle-read">
+        {health} of {maxHealth} health, {defence} defence
       </p>
-      <div className="match3-battle-bar health" aria-hidden>
-        <div style={{ width: `${(health / maxHealth) * 100}%` }} />
+      <Upright
+        look={low ? 'health low' : 'health'}
+        icon={low ? '⚠️' : '❤️'}
+        value={health}
+        max={maxHealth}
+      />
+      <Upright look="defence" icon="🛡️" value={defence} max={MAX_DEFENCE} />
+    </div>
+  );
+}
+
+interface UprightProps {
+  look: string;
+  icon: string;
+  value: number;
+  max: number;
+}
+
+function Upright({ look, icon, value, max }: UprightProps) {
+  return (
+    <div className={`match3-battle-upright ${look}`} aria-hidden>
+      <span>{icon}</span>
+      <div className="match3-battle-bar">
+        <div style={{ height: `${(value / max) * 100}%` }} />
       </div>
-      <p>
-        <strong>{defence}</strong> defence
-      </p>
-      <div className="match3-battle-bar defence" aria-hidden>
-        <div style={{ width: `${(defence / MAX_DEFENCE) * 100}%` }} />
-      </div>
-      <Charge player={player} />
+      <strong>{value}</strong>
     </div>
   );
 }
@@ -67,16 +85,17 @@ function LastMove({ player: { move } }: { player: PlayerView }) {
 }
 
 /** A player whose gems can only be watched. */
-function Other({ now, ...props }: PlayerProps & { now: () => number }) {
-  const { player, other } = props;
+function Other({ player, other, maxHealth, title, now }: PlayerProps & { now: () => number }) {
   const { shown } = useShow(player, now);
   return (
     <section className="match3-battle-other">
+      <h3>{title}</h3>
+      <Bars {...{ player, maxHealth }} />
       <div className="match3-battle-board" role="img" aria-label={`Gems, ${iceText(player.board)}`}>
         <Gems shown={shown} />
         <Effects {...{ player, other }} />
       </div>
-      <Stats {...props} />
+      <Charge player={player} />
       <LastMove player={player} />
     </section>
   );
@@ -88,8 +107,7 @@ interface MineProps extends PlayerProps {
   now: () => number;
 }
 
-function Mine({ active, send, now, ...props }: MineProps) {
-  const { player, other } = props;
+function Mine({ player, other, maxHealth, title, active, send, now }: MineProps) {
   const { board, move } = player;
   const { show, shown } = useShow(player, now);
   const { act, refusal } = useAct(send, move?.id);
@@ -116,11 +134,13 @@ function Mine({ active, send, now, ...props }: MineProps) {
 
   return (
     <section className="match3-battle-mine">
-      <Stats {...props} />
-      <LastMove player={player} />
+      <h3>{title}</h3>
+      <Bars {...{ player, maxHealth }} />
       <Board shown={shown} active={active} onSwap={swap}>
         <Effects {...{ player, other }} />
       </Board>
+      <Charge player={player} />
+      <LastMove player={player} />
       {/* A new element each time, so the same reason is read aloud again. */}
       <p role="alert">{active && reason && <span key={count}>{reason}</span>}</p>
     </section>
@@ -187,7 +207,7 @@ export default function Match3Battle(props: GameClientProps<View, Action>) {
           />
         )}
       </div>
-      <div className={`match3-battle-players ${me ? '' : 'watching'}`}>
+      <div className="match3-battle-players">
         {others.map((player) => (
           <Other
             key={player.seat}
@@ -224,6 +244,7 @@ function Help() {
     <details>
       <summary>How to play</summary>
       <ul>
+        <li>❤️ is health, and 🛡️ defence. Who has no health left loses.</li>
         <li>Swipe a gem, or choose it and then the one next to it. The swap has to make a line.</li>
         <li>
           Gems charge the skill of their element, which is used by itself when it is full. Lines of

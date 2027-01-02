@@ -75,6 +75,14 @@ test('the own health and ice are said in words', () => {
   expect(render(null)).not.toContain('You have');
 });
 
+test('little health stands out with more than a colour', () => {
+  const withHealth = (health: number) =>
+    render(A, { players: [{ ...player(A), health }, { ...player(B), health: 100 }] });
+  expect(withHealth(31)).toContain('31 of 100 health, 12 defence');
+  expect(withHealth(31)).not.toContain('⚠️');
+  expect(withHealth(30)).toContain('⚠️');
+});
+
 test('cells and ice in words', () => {
   expect(cellText(1, 0)).toBe('metal, row 1, column 1');
   expect(cellText(4 + FROZEN, 63)).toBe('wood, frozen, row 8, column 8');

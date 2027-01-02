@@ -227,6 +227,46 @@ test('by keyboard, and without movement', async ({ openPlayers }) => {
   expect(moving).toBe(0);
 });
 
+for (const [screen, width, height] of [
+  ['a laptop', 1280, 800],
+  ['a phone', 390, 844],
+  ['a small phone', 320, 900],
+] as const) {
+  test(`both players fit on ${screen} without scrolling`, async ({ openPlayers }) => {
+    const pages = await openPlayers(2, { viewport: { width, height } });
+    await start(pages);
+    const [player] = pages;
+    const other = player.getByRole('img', { name: /^Gems/ });
+    const parts = [
+      grid(player),
+      other,
+      player.getByRole('timer'),
+      ...(await player.locator('.match3-battle-bars, .match3-battle-charge').all()),
+    ];
+    expect(parts).toHaveLength(7);
+    for (const part of parts) await expect(part).toBeInViewport({ ratio: 1 });
+    const [mine, theirs] = [(await grid(player).boundingBox())!, (await other.boundingBox())!];
+    if (screen === 'a laptop') {
+      expect(mine.width).toBeCloseTo(theirs.width, 0);
+      expect(mine.x).toBeLessThan(theirs.x);
+      expect(mine.width).toBeGreaterThan(400);
+    } else {
+      expect(mine.width).toBeGreaterThan(1.9 * theirs.width);
+      expect(mine.y).toBeGreaterThan(theirs.y);
+    }
+
+    // The boards stay as they are when a lot happens at once.
+    await player.locator('.match3-battle-move').evaluateAll((all) => {
+      for (const move of all) {
+        move.textContent =
+          'Fire: 12 damage, 4 blocked. Metal: 12 damage. Wood: +12 health. Combo of 4. New board.';
+      }
+    });
+    expect(await grid(player).boundingBox()).toEqual(mine);
+    expect(await other.boundingBox()).toEqual(theirs);
+  });
+}
+
 test('swipes on a small phone', async ({ openPlayers, browserName }) => {
   test.skip(browserName !== 'chromium', 'Playwright can only swipe there');
   const viewport = { width: 320, height: 568 };
