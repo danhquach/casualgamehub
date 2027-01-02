@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { fly, middleOf } from '@hub/game-sdk/ui';
 import { columnOf, KINDS, rowOf, SIZE } from '../board.ts';
 import type { PlayerView, SkillUse } from '../view.ts';
 import { Gem } from './Gem.tsx';
@@ -94,29 +95,6 @@ export function Change({ hits, of }: { hits: readonly Hit[]; of: 'health' | 'def
   });
 }
 
-type Point = readonly [x: number, y: number];
-
-const middleOf = (element: Element): Point => {
-  const { left, top, width, height } = element.getBoundingClientRect();
-  return [left + width / 2, top + height / 2];
-};
-
-/** Lets something fly over the screen of the game, between places in it. */
-function fly(sky: HTMLElement, look: string, from: Point, to: Point, ms: number) {
-  // Nothing moves in a hidden tab, so everything would fly at once when it is back.
-  if (document.hidden) return;
-  const { left, top } = sky.getBoundingClientRect();
-  const thing = document.createElement('i');
-  thing.className = look;
-  sky.append(thing);
-  const at = ([x, y]: Point, scale: number) =>
-    `translate(${x - left}px, ${y - top}px) translate(-50%, -50%) scale(${scale})`;
-  thing.animate([{ transform: at(from, 1) }, { transform: at(to, 0.6) }], {
-    duration: ms,
-    easing: 'ease-in',
-  }).onfinish = () => thing.remove();
-}
-
 /**
  * Charge goes from cleared gems to the skills, and skills go to whom they are for. Who is hit
  * shakes: only what is drawn, so taps and swipes still find the gem.
@@ -144,7 +122,9 @@ export function useFlights(
       const size = width / SIZE;
       for (const { cell, kind } of burst.cells) {
         const from = [left + (columnOf(cell) + 0.5) * size, top + (rowOf(cell) + 0.5) * size] as const;
-        fly(over, kind, from, middleOf(partOf(me, `charge > .${kind}`)), burst.ms * 0.9);
+        fly(over, kind, from, middleOf(partOf(me, `charge > .${kind}`)), {
+          duration: burst.ms * 0.9,
+        });
       }
     }
     if (done && done.id !== before.done && done !== landed) {
@@ -152,7 +132,7 @@ export function useFlights(
         const attack = use.damage + use.blocked + use.frozen > 0;
         const target = attack ? partOf(other, 'board') : partOf(me, 'bars');
         const from = middleOf(partOf(me, `charge > .${use.kind}`));
-        fly(over, `${use.kind} skill`, from, middleOf(target), FLY_MS);
+        fly(over, `${use.kind} skill`, from, middleOf(target), { duration: FLY_MS });
       }
     }
     if (landed && landed.id !== before.landed) {

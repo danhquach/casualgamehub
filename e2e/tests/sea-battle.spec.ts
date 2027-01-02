@@ -45,8 +45,10 @@ async function expectAim(page: Page, water: 'enemy' | 'home') {
 
 test('a full match, with a reload and a new name on the way', async ({ openPlayers }) => {
   // 34 shots, and CI can be several times slower than a laptop.
-  test.slow();
+  test.setTimeout(120_000);
   const [alice, bob, carol] = await openPlayers(3);
+  // One screen that moves is enough, as drawing is slow there.
+  for (const page of [bob, carol]) await page.emulateMedia({ reducedMotion: 'reduce' });
   await start([alice, bob, carol]);
   await expect(carol.getByText(/^Waiting for .+ and .+ to place the ships/)).toBeVisible();
   await button(alice, 'Randomise').click();

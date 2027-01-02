@@ -15,9 +15,16 @@ interface TimeLeftProps {
 export function TimeLeft({ label = 'Time left', endsAt, now }: TimeLeftProps) {
   const [, update] = useReducer((count: number) => count + 1, 0);
   useEffect(() => {
-    const timer = setInterval(update, 500);
-    return () => clearInterval(timer);
-  }, []);
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = () => {
+      timer = setTimeout(() => {
+        update();
+        wait();
+      }, untilNextSecond(endsAt - now()));
+    };
+    wait();
+    return () => clearTimeout(timer);
+  }, [endsAt, now]);
   return <p role="timer">{label}: {timeText(endsAt - now())}</p>;
 }
 
@@ -52,6 +59,42 @@ export function TurnSign(props: TurnSignProps) {
     </div>
   );
 }
+
+type Point = readonly [x: number, y: number];
+
+/** The middle of an element on the screen. */
+export function middleOf(element: Element): Point {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return [left + width / 2, top + height / 2];
+}
+
+/**
+ * Lets something fly between two places on the screen. `sky` covers the game, and `look` is the
+ * class of what flies. Only for the eye, and not for who wants less motion.
+ */
+export function fly(
+  sky: HTMLElement,
+  look: string,
+  from: Point,
+  to: Point,
+  { duration, delay = 0 }: { duration: number; delay?: number },
+) {
+  // Nothing moves in a hidden tab, so everything would fly at once when it is back.
+  if (document.hidden) return;
+  const { left, top } = sky.getBoundingClientRect();
+  const thing = document.createElement('i');
+  thing.className = look;
+  sky.append(thing);
+  const at = ([x, y]: Point, scale: number) =>
+    `translate(${x - left}px, ${y - top}px) translate(-50%, -50%) scale(${scale})`;
+  const frames = [{ transform: at(from, 1) }, { transform: at(to, 0.6) }];
+  thing.animate(frames, { duration, delay, easing: 'ease-in', fill: 'backwards' }).onfinish = () =>
+    thing.remove();
+}
+
+/** Until the text of the time left changes, and a bit. So two of them on a page never differ. */
+export const untilNextSecond = (milliseconds: number) =>
+  ((((milliseconds % 1000) + 1000) % 1000) || 1000) + 20;
 
 /** For example "1:05". */
 export function timeText(milliseconds: number): string {

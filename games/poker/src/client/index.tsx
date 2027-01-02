@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { GameClientProps } from '@hub/game-sdk';
-import { TimeLeft, useAct } from '@hub/game-sdk/ui';
+import { TimeLeft, TurnSign, useAct, useLastMove } from '@hub/game-sdk/ui';
 import { MAX_MISSED_TURNS, type Action, type View } from '../view.ts';
 import { BetForm } from './BetForm.tsx';
 import { Cards, Chips } from './Cards.tsx';
+import { stepOf, useChips, useKnownCards } from './motion.ts';
 import { Seats } from './Seats.tsx';
 import './style.css';
 import {
@@ -17,16 +18,28 @@ import {
 } from './text.ts';
 
 export default function Poker(props: GameClientProps<View, Action>) {
-  const { view, mySeat, seats, active, send, now } = props;
+  const { view, mySeat, seats, active, send, now, holdResult } = props;
   const { phase, handNumber, players, blinds, blindsDoubleAt, street, board, pots, turn } = view;
   const { act, sending, refusal } = useAct(send, view.endsAt);
   const status = useRef<HTMLDivElement>(null);
   const lastFocus = useRef<Element>(null);
 
+  // Cards and chips move when something happened, not when the page is opened in the middle.
+  const game = useRef<HTMLDivElement>(null);
+  const sky = useRef<HTMLDivElement>(null);
+  const [firstView] = useState(view);
+  const justBegun = handNumber === 1 && phase === 'playing' && view.last === null;
+  const moving = view !== firstView || justBegun;
+  const knownCards = useKnownCards(view);
+  useChips(game, sky, view);
+  useLastMove(holdResult, phase === 'over', 2000);
+
   const me = players.find(({ seat }) => seat === mySeat) ?? null;
   const canAct = active && !sending;
   const options = turn !== null && turn === mySeat ? view.options : null;
   const nameOf = (seat: string) => seats.find(({ id }) => id === seat)!.name;
+  // Who has the turn, and after the hand who won.
+  const shown = seats.find(({ id }) => id === (turn ?? pots[0]?.seats[0]));
   const move = (action: Action) => () => canAct && options && void act(action);
 
   // When the button or field that had the focus is gone, a screen reader continues from the status.
@@ -38,27 +51,26 @@ export default function Poker(props: GameClientProps<View, Action>) {
 
   // The roles of lists are for Safari, which drops them from lists without bullets.
   return (
-    <div className="poker" onFocus={({ target }) => (lastFocus.current = target)}>
-      <div className="poker-status" ref={status} tabIndex={-1}>
-        <div aria-live="polite">
-          <p>{lastText(view, me, nameOf)}</p>
-          {/* Read aloud when cards are dealt. The table shows them. */}
-          <p className="poker-read">{boardText(view)}</p>
-          <p>
-            <strong>{statusText(view, me, nameOf)}</strong>
-          </p>
-          {me && me.place !== null && phase !== 'over' && (
-            <p>You are out, in {placeText(me.place)}. You can go on watching.</p>
-          )}
-        </div>
-        {view.endsAt !== null && (
-          <TimeLeft
-            label={turn === null ? 'Next hand in' : 'Time left'}
-            endsAt={view.endsAt}
-            now={now}
-          />
+    <div className="poker" ref={game} onFocus={({ target }) => (lastFocus.current = target)}>
+      <TurnSign
+        ref={status}
+        icon={shown?.avatar}
+        color={shown?.color}
+        act={turn !== null && turn === mySeat}
+        endsAt={view.endsAt}
+        timeLabel={turn === null ? 'Next hand in' : 'Time left'}
+        now={now}
+      >
+        <p>{lastText(view, me, nameOf)}</p>
+        {/* Read aloud when cards are dealt. The table shows them. */}
+        <p className="poker-read">{boardText(view)}</p>
+        <p>
+          <strong>{statusText(view, me, nameOf)}</strong>
+        </p>
+        {me && me.place !== null && phase !== 'over' && (
+          <p>You are out, in {placeText(me.place)}. You can go on watching.</p>
         )}
-      </div>
+      </TurnSign>
       <p className="muted">
         Hand {handNumber}. Blinds {chipsText(blinds.small)} and {chipsText(blinds.big)}
         {blindsDoubleAt !== null &&
@@ -69,11 +81,16 @@ export default function Poker(props: GameClientProps<View, Action>) {
       </p>
       <section className="poker-table" aria-label="Table">
         {board.length > 0 ? (
-          <Cards cards={board} label="Cards on the table" />
+          <Cards
+            key={handNumber}
+            cards={board}
+            label="Cards on the table"
+            order={(i) => (moving ? i - knownCards : null)}
+          />
         ) : (
           <p className="poker-no-cards">No cards on the table yet</p>
         )}
-        <p>
+        <p className="poker-pot">
           <Chips /> <strong>Pot: {chipsText(potOf(view))}</strong>
         </p>
         {pots.length > 1 && (
@@ -88,7 +105,7 @@ export default function Poker(props: GameClientProps<View, Action>) {
           </ul>
         )}
       </section>
-      <Seats view={view} mySeat={mySeat} seats={seats} />
+      <Seats view={view} mySeat={mySeat} seats={seats} moving={moving} />
       {phase === 'over' && (
         <section aria-label="Final standings">
           <h3>Final standings</h3>
@@ -104,7 +121,13 @@ export default function Poker(props: GameClientProps<View, Action>) {
         </section>
       )}
       {me?.place === null && (
-        <div className="poker-actions">
+        <div className={`poker-actions ${options ? 'turn' : ''}`}>
+          {/* Also in sight when the sign is not. */}
+          {options && view.endsAt !== null && (
+            <div className="poker-time" aria-hidden>
+              <TimeLeft label="Your move" endsAt={view.endsAt} now={now} />
+            </div>
+          )}
           {me.away && active && (
             <div className="row">
               <span>
@@ -132,7 +155,14 @@ export default function Poker(props: GameClientProps<View, Action>) {
             />
           )}
           <div className="poker-moves">
-            {me.cards && !me.folded && <Cards cards={me.cards} label="Your cards" />}
+            {me.cards && !me.folded && (
+              <Cards
+                key={handNumber}
+                cards={me.cards}
+                label="Your cards"
+                order={(i) => (moving ? stepOf(i, players.indexOf(me), players.length) : null)}
+              />
+            )}
             {/* Always the same buttons and never `disabled`, so they keep the focus. */}
             <button
               type="button"
@@ -152,6 +182,7 @@ export default function Poker(props: GameClientProps<View, Action>) {
           </div>
         </div>
       )}
+      <div className="poker-sky" ref={sky} aria-hidden />
     </div>
   );
 }

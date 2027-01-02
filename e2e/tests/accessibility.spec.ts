@@ -7,7 +7,7 @@ const button = (within: Page | Locator, name: string | RegExp) =>
 const over = (page: Page) => page.getByRole('heading', { name: /won[.!]$|over|draw/i });
 
 // Each check takes seconds, and every screen is checked several times.
-test.describe.configure({ timeout: 90_000 });
+test.describe.configure({ timeout: 180_000 });
 
 /** Off by default in axe, but part of WCAG 2.2 AA. */
 const options = { rules: { 'target-size': { enabled: true } } };

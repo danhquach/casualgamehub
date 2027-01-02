@@ -1,15 +1,9 @@
 /* Uses the colours of the hub, so it follows its light and dark mode. */
 .poker {
+  position: relative;
   display: grid;
   gap: 0.75rem;
   overflow-wrap: anywhere;
-}
-
-.poker-status {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 1rem;
 }
 
 /* Only for screen readers. */
@@ -20,11 +14,6 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-/* Only focused by the game itself, so a screen reader continues from there. */
-.poker-status:focus {
-  outline: none;
 }
 
 .poker h3 {
@@ -95,6 +84,37 @@
   vertical-align: middle;
 }
 
+/* Dealt and turned one after another. */
+@media (prefers-reduced-motion: no-preference) {
+  .poker-card.dealt {
+    animation: poker-deal 0.3s calc(var(--order) * 120ms) ease-out backwards;
+  }
+}
+
+@keyframes poker-deal {
+  from {
+    opacity: 0;
+    transform: translateY(-1.5rem) rotateY(90deg);
+  }
+}
+
+/* What flies over the table. */
+.poker-sky {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.poker-sky i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
 .poker-table .poker-card,
 .poker-moves .poker-card {
   height: 2.75rem;
@@ -133,6 +153,17 @@
 .poker-seat.turn {
   border-color: var(--accent);
   outline: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--card));
+}
+
+.poker-seat.won {
+  border-color: var(--good);
+  outline: 2px solid var(--good);
+}
+
+.poker-won {
+  color: var(--good);
+  font-weight: 700;
 }
 
 .poker-seat.folded {
@@ -160,6 +191,18 @@
   padding: 0.5rem 0;
   border-top: 1px solid var(--line);
   background: var(--card);
+}
+
+.poker-actions.turn {
+  padding: 0.5rem;
+  border: 3px solid var(--accent);
+  border-radius: 0.5rem;
+}
+
+.poker-time {
+  color: var(--accent);
+  font-weight: 700;
+  text-align: center;
 }
 
 /* On a phone on its side, it would cover the table. */

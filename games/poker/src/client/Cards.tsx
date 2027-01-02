@@ -1,19 +1,52 @@
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { suitOf } from '../cards.ts';
 import { cardText } from './text.ts';
 
+/** After how many other cards one is dealt or turned. Null if it was already there. */
+type Order = (index: number) => number | null;
+
+interface CardProps {
+  look: string;
+  order: number | null;
+  children?: ReactNode;
+}
+
+function Card({ look, order, children }: CardProps) {
+  // As it was when the card came.
+  const [turn] = useState(order);
+  return (
+    <span
+      className={`poker-card ${look} ${turn === null ? '' : 'dealt'}`}
+      style={{ '--order': turn } as CSSProperties}
+    >
+      {children}
+    </span>
+  );
+}
+
 /** Cards that can be seen. */
-export function Cards({ cards, label }: { cards: readonly number[]; label: string }) {
+export function Cards({
+  cards,
+  label,
+  order,
+}: {
+  cards: readonly number[];
+  label: string;
+  order: Order;
+}) {
   return (
     <ul className="poker-cards" role="list" aria-label={label}>
-      {cards.map((card) => {
+      {cards.map((card, i) => {
         const { rank, sign, name } = cardText(card);
         const red = suitOf(card) === 1 || suitOf(card) === 2;
         return (
-          <li key={card} className={`poker-card ${red ? 'red' : ''}`}>
-            <span role="img" aria-label={name}>
-              {rank}
-              {sign}
-            </span>
+          <li key={card}>
+            <Card look={red ? 'red' : ''} order={order(i)}>
+              <span role="img" aria-label={name}>
+                {rank}
+                {sign}
+              </span>
+            </Card>
           </li>
         );
       })}
@@ -27,11 +60,11 @@ export function Chips() {
 }
 
 /** The two cards of someone else. */
-export function HiddenCards() {
+export function HiddenCards({ order }: { order: Order }) {
   return (
     <span className="poker-cards" role="img" aria-label="Two hidden cards">
-      <span className="poker-card back" />
-      <span className="poker-card back" />
+      <Card look="back" order={order(0)} />
+      <Card look="back" order={order(1)} />
     </span>
   );
 }

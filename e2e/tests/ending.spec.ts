@@ -4,6 +4,13 @@ import { createRoom, expect, test } from '../players';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const heading = (page: Page, name: string | RegExp) => page.getByRole('heading', { name });
 
+/**
+ * On CI, WebKit has no GPU and no sound device, and can stand still for seconds when the result
+ * appears with a tune.
+ */
+const SHOWN = { timeout: 15_000 };
+test.describe.configure({ timeout: 90_000 });
+
 /** Poker, where the last of two hosts to stay wins at once. */
 async function play(pages: Page[]) {
   const [alice, bob, carol] = pages as [Page, Page, Page];
@@ -28,7 +35,7 @@ test('the result covers the board, can be closed, and does not come back', async
   await expect(board).not.toHaveAttribute('inert');
   await button(bob, 'Leave room').click();
   await expect(heading(alice, 'You won!')).toBeVisible();
-  await expect(alice.locator('.confetti')).toBeAttached();
+  await expect(alice.locator('.confetti')).toBeAttached(SHOWN);
   await expect(board).toHaveAttribute('inert');
   await expect(heading(carol, /^(?!You).* won\.$/)).toBeVisible();
   await expect(carol.locator('.confetti')).toHaveCount(0);
@@ -75,8 +82,8 @@ test('someone who lost sees and hears that, and someone without sound only sees 
   await heading(bob, 'Poker').click();
   await button(alice, 'Leave room').click();
   await expect(heading(bob, /^You lost\. .* won\.$/)).toBeVisible();
-  await expect(bob.locator('.ending.lost')).toBeVisible();
-  await expect(carol.locator('.ending')).toBeVisible();
+  await expect(bob.locator('.ending.lost')).toBeVisible(SHOWN);
+  await expect(carol.locator('.ending')).toBeVisible(SHOWN);
   const heard = (page: Page) =>
     page.evaluate(() => (window as unknown as { waves: string[] }).waves);
   await expect.poll(async () => new Set(await heard(bob))).toEqual(new Set(['sawtooth']));
@@ -90,7 +97,7 @@ test('someone who was on the board gets to what is next', async ({ openPlayers }
   await button(bob, 'Leave room').click();
   // Some browsers take the focus from the board earlier, and then the heading gets it.
   const next = alice.getByRole('group', { name: 'What is next' });
-  await expect(next.or(heading(alice, 'You won!')).and(alice.locator(':focus'))).toHaveCount(1);
+  await expect(next.or(heading(alice, 'You won!')).and(alice.locator(':focus'))).toHaveCount(1, SHOWN);
 });
 
 test('with reduced motion, nothing moves', async ({ openPlayers }) => {
@@ -98,7 +105,7 @@ test('with reduced motion, nothing moves', async ({ openPlayers }) => {
   await alice.emulateMedia({ reducedMotion: 'reduce' });
   await play([alice, bob, carol]);
   await button(bob, 'Leave room').click();
-  await expect(button(alice, 'See the board')).toBeVisible();
+  await expect(button(alice, 'See the board')).toBeVisible(SHOWN);
   const moving = () =>
     alice
       .locator('.ending')
