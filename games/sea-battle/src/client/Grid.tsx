@@ -10,6 +10,10 @@ export interface Cell {
   mark?: MarkKind;
   /** The ship that starts in it. */
   ship?: Ship & { index: number };
+  /** Whether that ship goes down now. */
+  sinking?: boolean;
+  /** What a shot that lands now does. */
+  effect?: MarkKind;
 }
 
 /** What a shot leaves in the water. */
@@ -68,7 +72,7 @@ export function Grid({ title, cellAt, canPick, onPick }: Props) {
           <span aria-hidden="true">{row + 1}</span>
           {range.map((column) => {
             const cell = row * GRID_SIZE + column;
-            const { label, look, mark, ship } = cellAt(cell);
+            const { label, look, mark, ship, sinking, effect } = cellAt(cell);
             const enabled = canPick(cell);
             return (
               <span role="gridcell" key={column}>
@@ -84,10 +88,11 @@ export function Grid({ title, cellAt, canPick, onPick }: Props) {
                 >
                   {ship && (
                     <span
-                      className={`sea-battle-ship ${SHIPS[ship.index]!.name} ${ship.vertical ? 'vertical' : ''}`}
+                      className={`sea-battle-ship ${SHIPS[ship.index]!.name} ${ship.vertical ? 'vertical' : ''} ${sinking ? 'sinking' : ''}`}
                     />
                   )}
                   {mark && <Mark kind={mark} />}
+                  {effect && <span className={`sea-battle-effect ${effect}`} aria-hidden />}
                 </button>
               </span>
             );

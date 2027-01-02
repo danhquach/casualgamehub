@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { createRoom, expect, pressTab, test } from '../players';
+import { createRoom, expect, pressTab, test, timeToResult } from '../players';
 
 const PHONE_WIDTH = 320;
 
@@ -36,7 +36,16 @@ async function rename(page: Page, name: string) {
   await button(page, 'Save').click();
 }
 
+/** The sign and the boards tell a player whose turn it is. */
+async function expectAim(page: Page, water: 'enemy' | 'home') {
+  await expect(page.locator('.turn-sign.act')).toHaveCount(water === 'enemy' ? 1 : 0);
+  await expect(page.locator('.sea-battle-water.here')).toHaveClass(new RegExp(` ${water} `));
+  await expect(page.locator('.sea-battle-water.away')).toHaveCount(1);
+}
+
 test('a full match, with a reload and a new name on the way', async ({ openPlayers }) => {
+  // 34 shots, and CI can be several times slower than a laptop.
+  test.slow();
   const [alice, bob, carol] = await openPlayers(3);
   await start([alice, bob, carol]);
   await expect(carol.getByText(/^Waiting for .+ and .+ to place the ships/)).toBeVisible();
@@ -63,17 +72,25 @@ test('a full match, with a reload and a new name on the way', async ({ openPlaye
   };
   if ((await firstToShoot(alice, bob)) === bob) await shoot(bob, water.pop()!);
 
+  const toResult = await timeToResult(alice);
   for (const [i, target] of targets.entries()) {
     await expect(myTurn(alice)).toBeVisible();
+    await expectAim(alice, 'enemy');
+    await expectAim(bob, 'home');
     await shoot(alice, target);
+    await expect(alice.locator('.enemy .sea-battle-effect')).toHaveClass(/ (hit|sunk)$/);
     if (i === targets.length - 1) break;
     await expect(myTurn(bob)).toBeVisible();
+    await expectAim(bob, 'enemy');
 
     if (i === 4) {
       await bob.reload();
       await expect(myTurn(bob)).toBeVisible();
       await expect(ships(grid(bob, 'Your ships'))).toHaveCount(17);
       await expect(grid(bob, 'Your ships').getByRole('button', { name: /hit|sunk/ })).toHaveCount(5);
+      // The last shot is marked, but does not land again.
+      await expect(bob.locator('.home .last')).toHaveCount(1);
+      await expect(bob.locator('.sea-battle-effect')).toHaveCount(0);
     }
     if (i === 6) {
       await rename(bob, '<b>Bob</b>');
@@ -82,9 +99,12 @@ test('a full match, with a reload and a new name on the way', async ({ openPlaye
       await expect(grid(carol, "<b>Bob</b>'s ships")).toBeVisible();
     }
     await shoot(bob, water.pop()!);
+    await expect(alice.locator('.home .sea-battle-effect')).toHaveClass(/ miss$/);
   }
 
   await expect(alice.getByRole('heading', { name: 'You won!' })).toBeVisible();
+  // The last ship is seen sinking before the result covers it.
+  expect(await toResult()).toBeGreaterThan(900);
   await expect(alice.getByText("<b>Bob</b>'s ships are all sunk.")).toBeVisible();
   await expect(carol.getByRole('listitem').filter({ hasText: /^\w+ sunk$/ })).toHaveCount(5);
   // Now everyone sees where Alice's ships were.
@@ -124,6 +144,8 @@ test('ships are placed and shots fired with only a keyboard', async ({ openPlaye
     await grid(bob, /'s ships/).getByRole('button').first().click();
   }
   await expect(myTurn(alice)).toBeVisible();
+  // First to one's own ships, then to those to shoot at.
+  await pressTab(alice);
   await pressTab(alice);
   await keyboard.press('ArrowRight');
   await keyboard.press('Space');
@@ -230,10 +252,72 @@ test('on a small phone, ships are moved and shots fired by touch, and everything
   await expectToFit(alice);
 });
 
+for (const [width, height] of [
+  [390, 664],
+  [PHONE_WIDTH, 568],
+  [PHONE_WIDTH, 454],
+  [667, 375],
+] as const) {
+  test(`own ships stay in sight on a screen of ${width} by ${height}`, async ({ openPlayers }) => {
+    const pages = await openPlayers(2, { viewport: { width, height }, hasTouch: true });
+    const sends = new Map<Page, (message: string) => void>();
+    for (const page of pages) {
+      await page.routeWebSocket(/socket\.io/, (client) => {
+        const server = client.connectToServer();
+        server.onMessage((message) => client.send(message));
+        sends.set(page, (message) => client.send(message));
+      });
+    }
+    await start(pages);
+    for (const page of pages) await button(page, 'Ready').tap();
+    const first = await firstToShoot(pages[0], pages[1]);
+    const target = grid(first, /'s ships/);
+    const last = target.getByRole('button', { name: 'J10', exact: true });
+    await last.evaluate((cell) => cell.scrollIntoView({ block: 'end' }));
+    await expect(last).toBeInViewport({ ratio: 0.98 });
+    await expect(grid(first, 'Your ships')).toBeInViewport({ ratio: 0.98 });
+    await last.tap();
+    await expect(first.getByText('You shot at J10')).toBeVisible();
+    // The splash at the edge does not make the page wider.
+    const wide = await first.locator('html').evaluate((html) => html.scrollWidth);
+    expect(wide).toBeLessThanOrEqual(width);
+
+    // Also not behind the warning that the server restarts.
+    sends.get(first)!('42["closing",{"msLeft":90000}]');
+    const warning = first.locator('.closing');
+    await expect(warning).toBeVisible();
+    await target.getByRole('button').last().evaluate((cell) => cell.scrollIntoView({ block: 'end' }));
+    await expect(grid(first, 'Your ships')).toBeInViewport({ ratio: 0.98 });
+    const covered = (await warning.boundingBox())!;
+    const own = (await grid(first, 'Your ships').boundingBox())!;
+    expect(own.y).toBeGreaterThanOrEqual(covered.y + covered.height);
+  });
+}
+
+test('with reduced motion, shots land without movement', async ({ openPlayers }) => {
+  const pages = await openPlayers(2);
+  for (const page of pages) await page.emulateMedia({ reducedMotion: 'reduce' });
+  await start(pages);
+  for (const page of pages) await button(page, 'Ready').click();
+  const first = await firstToShoot(pages[0], pages[1]);
+  const second = pages.find((page) => page !== first)!;
+  // A hit, as a miss does not shake the board anyway.
+  const [target] = await cellNames(ships(grid(second, 'Your ships')));
+  await grid(first, /'s ships/).getByRole('button', { name: target!, exact: true }).click();
+  for (const page of pages) {
+    await expect(page.locator('.sea-battle-effect.hit')).toBeAttached();
+    const moving = await page.locator('.sea-battle').evaluate(
+      (game) => game.getAnimations({ subtree: true }).length,
+    );
+    expect(moving).toBe(0);
+  }
+});
+
 /** Nothing sticks out at the side, and cells are big enough to tap. */
 async function expectToFit(page: Page) {
   expect(await page.locator('html').evaluate((html) => html.scrollWidth)).toBeLessThanOrEqual(PHONE_WIDTH);
-  const cell = (await page.getByRole('gridcell').getByRole('button').first().boundingBox())!;
+  // The last water is the one to tap.
+  const cell = (await page.getByRole('gridcell').getByRole('button').last().boundingBox())!;
   expect(cell.width).toBeGreaterThanOrEqual(24);
   expect(cell.height).toBeGreaterThanOrEqual(24);
 }

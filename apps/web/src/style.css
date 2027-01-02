@@ -332,6 +332,18 @@ html:has(.closing) {
   scroll-padding-top: 8rem;
 }
 
+/* How much of the top of the screen is covered, for games that keep something there. */
+@media (max-width: 42rem) and (min-height: 30rem) {
+  html:has(.closing) {
+    --top-cover: 8rem;
+  }
+
+  .closing {
+    align-content: center;
+    min-height: var(--top-cover);
+  }
+}
+
 /* Stays in view during a match. */
 .closing {
   position: sticky;

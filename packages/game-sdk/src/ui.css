@@ -1,0 +1,74 @@
+/* Uses the colours of the hub, so it follows its light and dark mode. */
+.turn-sign {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--line);
+  border-radius: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+/* Only focused by a game itself, so a screen reader continues from there. */
+.turn-sign:focus {
+  outline: none;
+}
+
+.turn-sign p {
+  margin: 0;
+}
+
+.turn-sign strong {
+  font-size: 1.125rem;
+}
+
+.turn-sign > [aria-live] {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.turn-sign > [role='timer'] {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.turn-sign-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.turn-sign.act {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* There are no backgrounds. */
+@media (forced-colors: active) {
+  .turn-sign.act {
+    border: 4px solid Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .turn-sign.act {
+    animation: turn-sign 0.5s ease-out;
+  }
+}
+
+@keyframes turn-sign {
+  from {
+    box-shadow: 0 0 0 0 var(--accent);
+  }
+
+  to {
+    box-shadow: 0 0 0 1rem transparent;
+  }
+}
