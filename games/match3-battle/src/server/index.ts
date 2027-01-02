@@ -3,6 +3,7 @@ import { KINDS, swapProblem, type Kind } from '../board.ts';
 import { manifest } from '../manifest.ts';
 import {
   actionSchema,
+  chargeOf,
   EARLY_MS,
   FULL_CHARGE,
   MAX_DEFENCE,
@@ -33,12 +34,6 @@ export interface State {
 }
 
 const refuse = (reason: string) => ({ ok: false, reason }) as const;
-
-/** How much a group charges the skill of its element. `step` counts from 0. */
-export function chargeOf(gems: number, step: number): number {
-  const charge = gems === 3 ? 3 : gems === 4 ? 5 : 8 + 3 * (gems - 5);
-  return charge + Math.min(step, 3);
-}
 
 /** Both players after a skill of `me`, and what it did. */
 function useSkill(rng: Rng, kind: Kind, me: PlayerView, other: PlayerView, maxHealth: number) {

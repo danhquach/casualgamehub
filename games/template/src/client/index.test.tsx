@@ -34,6 +34,7 @@ const render = (mySeat: SeatId | null, change: Partial<View> = {}) =>
       active
       send={() => Promise.resolve({ ok: true })}
       now={() => 0}
+      holdResult={() => {}}
     />,
   );
 

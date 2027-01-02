@@ -27,8 +27,30 @@
   font-size: 0.875rem;
 }
 
+/* The colour of each element, for what it does. */
+.match3-battle .fire {
+  --element: #ff8a2b;
+}
+
+.match3-battle .metal {
+  --element: #ffd84a;
+}
+
+.match3-battle .ice {
+  --element: #7fd4ff;
+}
+
+.match3-battle .earth {
+  --element: #d99a5b;
+}
+
+.match3-battle .wood {
+  --element: #5fe07a;
+}
+
 /* On a phone, the other board is small and above the own one. */
 .match3-battle-players {
+  position: relative;
   display: grid;
   gap: 0.25rem 1rem;
 }
@@ -124,6 +146,7 @@
 
 /* Wide enough for three digits, so the board stays where it is. */
 .match3-battle-upright {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -251,18 +274,122 @@
 }
 
 /* Over the board for a moment. Taps go through to the gems. */
-.match3-battle-effects {
+.match3-battle-impact {
   position: absolute;
   z-index: 1;
   inset: 0;
-  display: grid;
-  place-content: center;
   overflow: hidden;
+  border-radius: 0.5rem;
   pointer-events: none;
 }
 
-.match3-battle-effects > div {
+.match3-battle-impact i {
+  position: absolute;
+  top: calc((var(--y) + 0.5) * 12.5%);
+  left: calc((var(--x) + 0.5) * 12.5%);
+  width: 12.5%;
+  height: 12.5%;
+  border-radius: 50%;
+  background: radial-gradient(#ffffff, var(--element) 35%, transparent 70%);
+  animation: match3-battle-burst 0.45s ease-out both;
+}
+
+.match3-battle-impact .strong {
+  width: 20%;
+  height: 20%;
+  box-shadow: 0 0 0.75rem 0.25rem var(--element);
+}
+
+@keyframes match3-battle-burst {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.8);
+  }
+}
+
+/* The combo. Larger with every step. */
+.match3-battle-impact strong {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  color: #ffffff;
+  font-size: calc(1.5rem + var(--combo) * 0.4rem);
+  line-height: 1;
+  text-shadow:
+    0 0 0.5rem #000000,
+    0 0.125rem 0 #000000;
+  animation: match3-battle-combo 0.9s ease-out both;
+}
+
+@keyframes match3-battle-combo {
+  from {
+    transform: translateX(-50%) scale(0.4);
+  }
+
+  25% {
+    transform: translateX(-50%) scale(1.25);
+  }
+
+  45%,
+  70% {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateX(-50%);
+  }
+}
+
+/* What the skills did, each in its own way. */
+.match3-battle-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  animation: match3-battle-flash 0.7s ease-out;
+}
+
+.match3-battle-flash.hurt {
+  background: radial-gradient(transparent 30%, #e0261cd0);
+}
+
+.match3-battle-flash.frozen {
+  background: repeating-linear-gradient(60deg, #e6f6ffb0 0 4px, #7fd4ff70 4px 14px);
+}
+
+/* A wall around the board. */
+.match3-battle-flash.blocked {
+  border: 0.75rem solid #ffffff;
+  border-radius: inherit;
+}
+
+/* A blue glow from the edges. */
+.match3-battle-flash.shielded {
+  border-radius: inherit;
+  box-shadow: inset 0 0 3rem 1rem #7f9bff;
+}
+
+.match3-battle-flash.healed {
+  background: linear-gradient(to top, #37d167c0, transparent);
+}
+
+@keyframes match3-battle-flash {
+  from {
+    opacity: 1;
+  }
+}
+
+.match3-battle-effects {
+  position: absolute;
+  inset: 0;
   display: grid;
+  place-content: center;
   justify-items: center;
   gap: 0.25rem;
   animation: match3-battle-effect 1.6s forwards;
@@ -280,6 +407,27 @@
   font-weight: 700;
 }
 
+.match3-battle-effects .hurt {
+  border-color: #ff5a4f;
+}
+
+.match3-battle-effects .frozen:not(.match3-battle-gem) {
+  border-color: #7fd4ff;
+  border-style: dashed;
+}
+
+.match3-battle-effects .blocked {
+  border-width: 4px;
+}
+
+.match3-battle-effects .shielded {
+  border: 4px double #7f9bff;
+}
+
+.match3-battle-effects .healed {
+  border-color: #37d167;
+}
+
 .match3-battle-effects .match3-battle-gem {
   flex: none;
   width: 1.75rem;
@@ -288,9 +436,75 @@
 }
 
 /* The small board only has room for the picture. */
-.match3-battle-other .match3-battle-effects p {
-  padding: 0.125rem;
-  font-size: 0;
+@media (max-width: 43.99rem) {
+  .match3-battle-other .match3-battle-effects p {
+    padding: 0.125rem;
+    font-size: 0;
+  }
+}
+
+/* A change of a bar goes up from its number. */
+.match3-battle-upright b {
+  position: absolute;
+  z-index: 3;
+  bottom: 1.5rem;
+  padding: 0 0.25rem;
+  border-radius: 0.25rem;
+  background: #14161d;
+  color: #ffffff;
+  font-size: 1.125rem;
+  white-space: nowrap;
+  animation: match3-battle-change 1.4s ease-out forwards;
+}
+
+.match3-battle-upright .less {
+  background: #a3160d;
+}
+
+.match3-battle-upright.defence .less {
+  background: #33439f;
+}
+
+.match3-battle-upright .more {
+  background: #14602f;
+}
+
+@keyframes match3-battle-change {
+  70% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-5rem);
+    visibility: hidden;
+  }
+}
+
+/* For what flies over both boards. */
+.match3-battle-sky {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.match3-battle-sky i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: radial-gradient(#ffffff, var(--element) 60%);
+  box-shadow: 0 0 0.5rem var(--element);
+}
+
+.match3-battle-sky .skill {
+  width: 2.25rem;
+  height: 2.25rem;
+  box-shadow: 0 0 1.25rem 0.375rem var(--element);
 }
 
 @keyframes match3-battle-effect {
@@ -360,15 +574,22 @@
   background: center / contain no-repeat;
 }
 
-.match3-battle-gems .match3-battle-gem {
-  transition:
-    transform 0.15s,
-    opacity 0.15s;
+/* They light up, and are gone. */
+.match3-battle-gems > .clearing .match3-battle-gem {
+  animation: match3-battle-clear 0.18s ease-in forwards;
 }
 
-.match3-battle-gems > .clearing .match3-battle-gem {
-  transform: scale(0.2);
-  opacity: 0;
+@keyframes match3-battle-clear {
+  40% {
+    filter: brightness(1.8);
+    transform: scale(1.2);
+  }
+
+  to {
+    opacity: 0;
+    filter: brightness(2);
+    transform: scale(0.2);
+  }
 }
 
 .match3-battle-gem.fire span {
@@ -477,21 +698,25 @@
 @media (prefers-reduced-motion: reduce) {
   .match3-battle-gems > div,
   .match3-battle-gems .match3-battle-gem,
-  .match3-battle-bar div {
+  .match3-battle-gems > .clearing .match3-battle-gem,
+  .match3-battle-bar div,
+  .match3-battle-charge > .used {
     animation: none;
     transition: none;
   }
 
-  .match3-battle-charge > .used {
-    animation: none;
+  .match3-battle-impact i {
+    display: none;
   }
 
   /* Only there, and then gone. */
-  .match3-battle-effects > div {
-    animation-name: match3-battle-effect-still;
+  .match3-battle-impact strong,
+  .match3-battle-effects,
+  .match3-battle-upright b {
+    animation-name: match3-battle-still;
   }
 
-  @keyframes match3-battle-effect-still {
+  @keyframes match3-battle-still {
     to {
       visibility: hidden;
     }

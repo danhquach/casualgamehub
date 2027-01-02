@@ -100,11 +100,44 @@ async function playToTheEnd(page: Page): Promise<number> {
   }
 }
 
+/** Notes which effects show from now on, also those that are gone right away. */
+async function recordEffects(page: Page) {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const { animate } = Element.prototype;
+    Element.prototype.animate = function (...args) {
+      if (this.matches('.match3-battle-gems')) seen.push('shake');
+      return animate.apply(this, args);
+    };
+    const parts = {
+      flight: '.match3-battle-sky i',
+      burst: '.match3-battle-impact i',
+      flash: '.match3-battle-flash',
+      change: '.match3-battle-upright > b',
+    };
+    new MutationObserver(() => {
+      for (const [name, part] of Object.entries(parts)) {
+        if (document.querySelector(part)) seen.push(name);
+      }
+      if (document.querySelector('.ending') && !seen.some((name) => name.startsWith('end'))) {
+        const health = [...document.querySelectorAll('.match3-battle-upright.health strong')];
+        seen.push(`end with ${Math.min(...health.map((number) => Number(number.textContent)))}`);
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+}
+const effectsOf = (page: Page) =>
+  page.evaluate(() => [...new Set((window as unknown as { seen: string[] }).seen)].sort());
+const movementOf = async (page: Page) =>
+  (await effectsOf(page)).filter((name) => /flight|burst|shake/.test(name));
+
 test('a full match to a win with 150 ms to the server and back', async ({ openPlayers }) => {
   test.setTimeout(120_000);
   const pages = await openPlayers(3);
   const [winner, loser, watcher] = pages;
   await controlNetwork(winner, 75);
+  await watcher.emulateMedia({ reducedMotion: 'reduce' });
   await start(pages);
   await expect(watcher.getByRole('img', { name: /^Gems/ })).toHaveCount(2);
 
@@ -143,12 +176,39 @@ test('a full match to a win with 150 ms to the server and back', async ({ openPl
   // What it did has to be there before the next swap is chosen.
   await expect(winner.getByText('No swap yet.')).toHaveCount(0);
 
+  // A hit shakes what is drawn, but never the place of a tap.
+  await loser.evaluate(() => {
+    const places = { gems: new Set<number>(), cells: new Set<number>() };
+    Object.assign(window, { places });
+    const look = () => {
+      for (const part of ['gems', 'cells'] as const) {
+        const element = document.querySelector(`.match3-battle-mine .match3-battle-${part}`)!;
+        places[part].add(element.getBoundingClientRect().x);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await recordEffects(loser);
+  await recordEffects(watcher);
   await playToTheEnd(winner);
+  const places = await loser.evaluate(() => {
+    const { gems, cells } = (window as unknown as { places: Record<string, Set<number>> }).places;
+    return { gems: gems!.size, cells: cells!.size };
+  });
+  expect(places.gems).toBeGreaterThan(1);
+  expect(places.cells).toBe(1);
+  // The result waits for the hit that decides the match.
+  await expect
+    .poll(() => effectsOf(loser))
+    .toEqual(['burst', 'change', 'end with 0', 'flash', 'flight', 'shake']);
+  expect(await effectsOf(watcher)).toContain('flash');
+  expect(await movementOf(watcher)).toEqual([]);
   await expect(winner.getByRole('heading', { name: 'You won!' })).toBeVisible();
   for (const page of pages) await expect(page.getByText('had no health left.')).toBeVisible();
   // The skill that ended it is shown on the board it hit, but not again after a reload.
   const effects = winner.locator('.match3-battle-effects p');
-  expect(await effects.count()).toBeGreaterThan(0);
+  await expect(effects.first()).toBeAttached();
   await winner.reload();
   await expect(winner.getByText('had no health left.')).toBeVisible();
   await expect(effects).toHaveCount(0);
@@ -211,6 +271,7 @@ test('by keyboard, and without movement', async ({ openPlayers }) => {
   await start(pages);
   const [player] = pages;
   const { from, to } = await bestSwap(player);
+  await recordEffects(player);
   await cells(player).first().focus();
   for (let i = 0; i < from % SIZE; i++) await player.keyboard.press('ArrowRight');
   for (let i = 0; i < Math.floor(from / SIZE); i++) await player.keyboard.press('ArrowDown');
@@ -225,6 +286,8 @@ test('by keyboard, and without movement', async ({ openPlayers }) => {
     (gems) => gems.filter((gem) => getComputedStyle(gem).transitionDuration !== '0s').length,
   );
   expect(moving).toBe(0);
+  await expect(grid(player)).toHaveAttribute('aria-busy', 'false');
+  expect(await movementOf(player)).toEqual([]);
 });
 
 for (const [screen, width, height] of [

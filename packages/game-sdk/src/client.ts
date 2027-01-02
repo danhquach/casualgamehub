@@ -28,6 +28,8 @@ export interface GameClientProps<View, Action> {
   send(action: Action): Promise<{ ok: true } | { ok: false; reason: string }>;
   /** The server's clock, for showing the time left until a deadline. */
   now(): number;
+  /** The result of the match waits while this is on, so the last move can be shown first. */
+  holdResult(hold: boolean): void;
 }
 
 /** The screen of a game: the default export of its `./client`. */

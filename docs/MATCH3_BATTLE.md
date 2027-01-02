@@ -26,7 +26,7 @@ Two players, each with their own board of gems and their own health. Lines of ge
 4. If there are new lines, 2 and 3 happen again: a combo. Each time is one step.
 5. If no swap is possible after that, the player gets a new board without ice. The same happens after 12 steps, so that every move ends. The effects of all steps still count.
 
-The server works out the whole move at once, and its effects count at once. The next swap of the same player is possible after 0.45 seconds for each step, which is how long the screen shows it. A swap that comes up to 0.15 seconds early is accepted, because clocks differ a little, but the waiting times still add up in full. The other player can go on all the time.
+The server works out the whole move at once, and its effects count at once. The screen shows them step by step: charge flies to the skills, and health and defence change when a skill arrives. Only ice is there at once, as those gems can no longer be swapped. The next swap of the same player is possible after 0.45 seconds for each step, which is how long the screen shows it. A swap that comes up to 0.15 seconds early is accepted, because clocks differ a little, but the waiting times still add up in full. The other player can go on all the time.
 
 ## Charge and skills
 

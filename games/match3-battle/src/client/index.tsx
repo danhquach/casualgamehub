@@ -1,4 +1,12 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import type { GameClientProps, SeatId } from '@hub/game-sdk';
 import { TimeLeft, useAct } from '@hub/game-sdk/ui';
 import {
@@ -13,8 +21,10 @@ import {
 import { MAX_DEFENCE, SKILLS, type Action, type PlayerView, type View } from '../view.ts';
 import { Board, Gems } from './Board.tsx';
 import { Gem } from './Gem.tsx';
-import { BoardShow } from './show.ts';
-import { Charge, Effects } from './Skills.tsx';
+import { Change, Impact, useFlights, useHits, type Hit, type Shows } from './Impact.tsx';
+import { BoardShow, type Shown } from './show.ts';
+import { Charge } from './Skills.tsx';
+import { shownStats } from './stats.ts';
 import './style.css';
 import { endText, iceText, moveText, nameOf, skillsText } from './text.ts';
 
@@ -28,22 +38,40 @@ function useShow(player: PlayerView, now: () => number) {
     show.begin();
     return () => show.stop();
   }, [show]);
-  useEffect(() => show.update(player), [show, player]);
+  // Before the browser draws, as the new view already counts what is not shown yet.
+  useLayoutEffect(() => show.update(player), [show, player]);
   return { show, shown };
 }
 
-interface PlayerProps {
+interface PlayerProps extends Shows {
   player: PlayerView;
   other: PlayerView;
   maxHealth: number;
   title: ReactNode;
+  /** What flies between the players is drawn there. */
+  sky: RefObject<HTMLElement | null>;
+}
+
+/** What both screens of a player need. */
+function usePlayer({ player, other, maxHealth, shown, otherShown, sky }: PlayerProps) {
+  const section = useRef<HTMLElement>(null);
+  const hits = useHits({ shown, otherShown });
+  useFlights(section, sky, player, shown, withoutMovement);
+  return { section, hits, ...shownStats(player, other, shown, otherShown, maxHealth) };
 }
 
 /** From here on, the health stands out. */
 const LOW_HEALTH = 0.3;
 
+interface BarsProps {
+  health: number;
+  defence: number;
+  maxHealth: number;
+  hits: readonly Hit[];
+}
+
 /** The health and defence of a player, next to their board and as high as it is. */
-function Bars({ player: { health, defence }, maxHealth }: { player: PlayerView; maxHealth: number }) {
+function Bars({ health, defence, maxHealth, hits }: BarsProps) {
   const low = health <= maxHealth * LOW_HEALTH;
   return (
     <div className="match3-battle-bars">
@@ -55,8 +83,12 @@ function Bars({ player: { health, defence }, maxHealth }: { player: PlayerView; 
         icon={low ? '⚠️' : '❤️'}
         value={health}
         max={maxHealth}
-      />
-      <Upright look="defence" icon="🛡️" value={defence} max={MAX_DEFENCE} />
+      >
+        <Change hits={hits} of="health" />
+      </Upright>
+      <Upright look="defence" icon="🛡️" value={defence} max={MAX_DEFENCE}>
+        <Change hits={hits} of="defence" />
+      </Upright>
     </div>
   );
 }
@@ -66,9 +98,10 @@ interface UprightProps {
   icon: string;
   value: number;
   max: number;
+  children: ReactNode;
 }
 
-function Upright({ look, icon, value, max }: UprightProps) {
+function Upright({ look, icon, value, max, children }: UprightProps) {
   return (
     <div className={`match3-battle-upright ${look}`} aria-hidden>
       <span>{icon}</span>
@@ -76,27 +109,29 @@ function Upright({ look, icon, value, max }: UprightProps) {
         <div style={{ height: `${(value / max) * 100}%` }} />
       </div>
       <strong>{value}</strong>
+      {children}
     </div>
   );
 }
 
-function LastMove({ player: { move } }: { player: PlayerView }) {
+function LastMove({ shown: { done: move } }: { shown: Shown }) {
   return <p className="match3-battle-move">{move ? moveText(move) : 'No swap yet.'}</p>;
 }
 
 /** A player whose gems can only be watched. */
-function Other({ player, other, maxHealth, title, now }: PlayerProps & { now: () => number }) {
-  const { shown } = useShow(player, now);
+function Other(props: PlayerProps) {
+  const { player, maxHealth, title, shown } = props;
+  const { section, hits, health, defence } = usePlayer(props);
   return (
-    <section className="match3-battle-other">
+    <section className="match3-battle-other" ref={section} data-seat={player.seat}>
       <h3>{title}</h3>
-      <Bars {...{ player, maxHealth }} />
+      <Bars {...{ health, defence, maxHealth, hits }} />
       <div className="match3-battle-board" role="img" aria-label={`Gems, ${iceText(player.board)}`}>
         <Gems shown={shown} />
-        <Effects {...{ player, other }} />
+        <Impact burst={shown.burst} hits={hits} />
       </div>
-      <Charge player={player} />
-      <LastMove player={player} />
+      <Charge shown={shown} />
+      <LastMove shown={shown} />
     </section>
   );
 }
@@ -104,12 +139,13 @@ function Other({ player, other, maxHealth, title, now }: PlayerProps & { now: ()
 interface MineProps extends PlayerProps {
   active: boolean;
   send: GameClientProps<View, Action>['send'];
-  now: () => number;
+  show: BoardShow;
 }
 
-function Mine({ player, other, maxHealth, title, active, send, now }: MineProps) {
+function Mine({ active, send, show, ...props }: MineProps) {
+  const { player, maxHealth, title, shown } = props;
+  const { section, hits, health, defence } = usePlayer(props);
   const { board, move } = player;
-  const { show, shown } = useShow(player, now);
   const { act, refusal } = useAct(send, move?.id);
   const [problem, setProblem] = useState<string | null>(null);
   /** Counts the swaps, also those that were not sent. */
@@ -133,14 +169,14 @@ function Mine({ player, other, maxHealth, title, active, send, now }: MineProps)
   }
 
   return (
-    <section className="match3-battle-mine">
+    <section className="match3-battle-mine" ref={section} data-seat={player.seat}>
       <h3>{title}</h3>
-      <Bars {...{ player, maxHealth }} />
+      <Bars {...{ health, defence, maxHealth, hits }} />
       <Board shown={shown} active={active} onSwap={swap}>
-        <Effects {...{ player, other }} />
+        <Impact burst={shown.burst} hits={hits} />
       </Board>
-      <Charge player={player} />
-      <LastMove player={player} />
+      <Charge shown={shown} />
+      <LastMove shown={shown} />
       {/* A new element each time, so the same reason is read aloud again. */}
       <p role="alert">{active && reason && <span key={count}>{reason}</span>}</p>
     </section>
@@ -148,10 +184,25 @@ function Mine({ player, other, maxHealth, title, active, send, now }: MineProps)
 }
 
 export default function Match3Battle(props: GameClientProps<View, Action>) {
-  const { view, mySeat, seats, active, send, now } = props;
+  const { view, mySeat, seats, active, send, now, holdResult } = props;
   const { phase, players, maxHealth, endsAt } = view;
   const me = players.find(({ seat }) => seat === mySeat) ?? null;
   const others = players.filter((player) => player !== me);
+  const sky = useRef<HTMLDivElement>(null);
+  const shows = [useShow(players[0]!, now), useShow(players[1]!, now)] as const;
+  // The last hit is seen before the result.
+  const ending =
+    phase === 'over' && players.some(({ move }, i) => move?.id !== shows[i]!.shown.landed?.id);
+  useEffect(() => {
+    holdResult(ending);
+    return () => holdResult(false);
+  }, [holdResult, ending]);
+  const propsOf = (player: PlayerView): PlayerProps => {
+    const index = players.indexOf(player);
+    const [{ shown }, { shown: otherShown }] = [shows[index]!, shows[1 - index]!];
+    const other = players[1 - index]!;
+    return { player, other, shown, otherShown, maxHealth, sky, title: titleOf(player.seat) };
+  };
 
   const playerName = (seat: string) =>
     seat === mySeat ? 'You' : seats.find(({ id }) => id === seat)!.name;
@@ -173,8 +224,8 @@ export default function Match3Battle(props: GameClientProps<View, Action>) {
           <p>
             <strong>
               {phase === 'ready' && 'Get ready. Both play at the same time.'}
-              {phase === 'playing' && 'Make lines to charge your skills.'}
-              {phase === 'over' && endText(view, playerName)}
+              {(phase === 'playing' || ending) && 'Make lines to charge your skills.'}
+              {phase === 'over' && !ending && endText(view, playerName)}
             </strong>
           </p>
           {/* A new element for each move, so the same text is read aloud again. */}
@@ -209,22 +260,17 @@ export default function Match3Battle(props: GameClientProps<View, Action>) {
       </div>
       <div className="match3-battle-players">
         {others.map((player) => (
-          <Other
-            key={player.seat}
-            {...{ player, maxHealth, now }}
-            other={players.find((each) => each !== player)!}
-            title={titleOf(player.seat)}
-          />
+          <Other key={player.seat} {...propsOf(player)} />
         ))}
         {me && (
           <Mine
-            {...{ maxHealth, send, now }}
-            player={me}
-            other={others[0]!}
-            title={titleOf(me.seat)}
+            {...propsOf(me)}
+            show={shows[players.indexOf(me)]!.show}
+            send={send}
             active={active && phase === 'playing'}
           />
         )}
+        <div className="match3-battle-sky" ref={sky} aria-hidden />
       </div>
       <Help />
     </div>
