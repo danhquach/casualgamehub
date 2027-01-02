@@ -1,7 +1,8 @@
 import type { SeatId, SeatInfo } from '@hub/game-sdk';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
-import type { Player, View } from '../view';
+import type { Kind, Player, View } from '../view';
+import { Board } from './Board';
 import WordSpies from './index';
 
 const seat = (number: number): SeatId => `seat-${number}`;
@@ -83,4 +84,62 @@ test('in the setup, the place of a spymaster is only free while they are offline
   expect(buttons.map((button) => button.includes('aria-disabled="true"'))).toEqual([true, false]);
   const spectator = render(null, { phase: 'setup', cards: [], clues: [], turn: null });
   expect(spectator).not.toContain('<button');
+});
+
+test('the sign has the team on turn, and stands out for who must act', () => {
+  const sign = (mySeat: SeatId | null, change: Partial<View> = {}) =>
+    /<div class="(\w*)"><div class="turn-sign (act)?"/.exec(render(mySeat, change))!.slice(1);
+  expect(sign(seat(2))).toEqual(['sun', 'act']);
+  for (const other of [seat(1), seat(3), seat(4), null]) expect(sign(other)).toEqual(['sun', undefined]);
+  expect(sign(seat(1), { phase: 'clue' })).toEqual(['sun', 'act']);
+  expect(sign(seat(4), { turn: 'moon' })).toEqual(['moon', 'act']);
+  expect(sign(seat(2), { phase: 'clue', players: players.slice(1) })).toEqual(['sun', 'act']);
+});
+
+test('the score of both teams is above the cards, with the own team', () => {
+  const html = render(seat(4), { remaining: { sun: 8, moon: 1 } });
+  const [score] = /<ul class="word-spies-score".*?<\/ul>/.exec(html)!;
+  expect(score).toContain('<strong>Sun</strong>: 8 agents to find');
+  expect(score).toContain('<strong>Moon</strong> (your team): 1 agent to find');
+  expect(html.indexOf(score)).toBeLessThan(html.indexOf('word-spies-board'));
+});
+
+test('each kind of card turns over with its own effect, and only when it is new', () => {
+  const effects = (kind: Kind | null, revealed = true, reveal = true) => {
+    const html = renderToStaticMarkup(
+      <Board
+        cards={[
+          { word: 'boat', revealed, kind },
+          { word: 'tree', revealed: false, kind: 'assassin' },
+        ]}
+        chosen={null}
+        onChoose={null}
+        reveal={reveal ? { card: 0, team: 'sun' } : null}
+        active={false}
+      />,
+    );
+    return html.match(/word-spies-effect \w+/g)?.map((name) => name.split(' ')[1]) ?? [];
+  };
+  expect(effects('sun')).toEqual(['right']);
+  expect(effects('moon')).toEqual(['wrong']);
+  expect(effects('neutral')).toEqual(['nobody']);
+  expect(effects('assassin')).toEqual(['deadly']);
+  expect(effects('sun', true, false)).toEqual([]);
+  // It is not in the card itself, which is another element once a guesser does not guess any more.
+  for (const onChoose of [null, () => {}]) {
+    const html = renderToStaticMarkup(
+      <Board
+        cards={[{ word: 'tree', revealed: true, kind: 'sun' }]}
+        chosen={null}
+        onChoose={onChoose}
+        reveal={{ card: 0, team: 'sun' }}
+        active={false}
+      />,
+    );
+    expect(html).toMatch(/<li class="turning"><(div|button).*<\/\1><span class="word-spies-effect right"/);
+  }
+  // What is behind a card that is not revealed never shows in an effect.
+  expect(effects('assassin', false)).toEqual([]);
+  expect(effects(null, false)).toEqual([]);
+  expect(render(seat(2))).not.toContain('word-spies-effect');
 });

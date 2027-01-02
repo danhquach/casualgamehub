@@ -1,6 +1,6 @@
-import type { View } from '../view.ts';
+import type { Team, View } from '../view.ts';
 import { Sign } from './Sign.tsx';
-import { KIND_TEXT } from './text.ts';
+import { KIND_TEXT, outcomeOf } from './text.ts';
 
 interface Props {
   cards: View['cards'];
@@ -8,15 +8,18 @@ interface Props {
   chosen: number | null;
   /** Null for who never guesses. */
   onChoose: ((card: number) => void) | null;
+  /** The card that was just revealed, and by whom. Null if that was before the page was opened. */
+  reveal: { card: number; team: Team } | null;
   /** False while it is not the player's turn. */
   active: boolean;
 }
 
 /** The words, with who is behind them as far as this player may know. */
-export function Board({ cards, chosen, onChoose, active }: Props) {
+export function Board({ cards, chosen, onChoose, reveal, active }: Props) {
   return (
     <ul className="word-spies-board" aria-label="Words">
       {cards.map(({ word, revealed, kind }, i) => {
+        const outcome = reveal?.card === i && revealed && kind ? outcomeOf(reveal.team, kind) : null;
         const content = (
           <>
             <span className="word-spies-word">{word}</span>
@@ -30,7 +33,8 @@ export function Board({ cards, chosen, onChoose, active }: Props) {
         );
         const style = `word-spies-card ${kind ?? ''} ${revealed ? 'revealed' : ''}`;
         return (
-          <li key={word}>
+          // This turns, as the card in it is a new element when guessers become something else.
+          <li key={word} className={outcome ? 'turning' : undefined}>
             {onChoose ? (
               // Always the same button and never `disabled`, so it keeps the focus.
               <button
@@ -45,6 +49,7 @@ export function Board({ cards, chosen, onChoose, active }: Props) {
             ) : (
               <div className={style}>{content}</div>
             )}
+            {outcome && <span className={`word-spies-effect ${outcome}`} aria-hidden />}
           </li>
         );
       })}
