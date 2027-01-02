@@ -98,6 +98,8 @@ test('everything works with only a keyboard', async ({ openPlayers }) => {
   await alice.goto('./');
   await expect(alice.getByRole('status')).toHaveText('Server: online');
   await pressTab(alice);
+  await expect(alice.getByRole('button', { name: 'Sound' })).toBeFocused();
+  await pressTab(alice);
   await expect(alice.getByRole('button', { name: 'Change name' })).toBeFocused();
   await alice.keyboard.press('Enter');
   await expect(alice.getByLabel('Your name')).toBeFocused();

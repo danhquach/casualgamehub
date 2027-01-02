@@ -1,11 +1,13 @@
-import { Component, Suspense, useMemo, useState, type ReactNode } from 'react';
+import { Component, Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { SeatInfo } from '@hub/game-sdk';
 import type { ChosenGame, MatchInfo, Player, RoomPlayer } from '@hub/protocol';
 import { games } from '@hub/registry';
 import { screens } from '@hub/registry/client';
+import { Ending } from './Ending';
 import { Start } from './GamePicker';
 import type { ActionResult, MatchView } from './hub';
 import { avatarEmoji, playerColor } from './PlayerBadge';
+import type { Tune } from './sound';
 import { Title } from './Title';
 
 interface Props {
@@ -33,15 +35,27 @@ export function MatchCard(props: Props) {
     ({ player, status }) => player.playerId === me.playerId && status !== 'left',
   );
   const seats = useMemo(() => match.seats.map(seatInfo), [match.seats]);
+  // Not for someone who comes when it is over, such as after a reload.
+  const [sawMatch] = useState(match.status === 'playing');
+  const [closed, setClosed] = useState(false);
+  const heading = useRef<HTMLDivElement>(null);
   if (!game) return null;
 
   const Screen = screens[game.id]!;
   const playing = match.status === 'playing';
+  const result = resultOf(match, seat?.id);
+  const ending = match.status === 'over' && sawMatch && !closed ? endingOf(match, seat?.id) : null;
+  const next = !playing && (
+    <>
+      <Start {...{ isHost, game, players }} onStart={props.onRematch} label="Rematch" />
+      {isHost && <ChangeGame onChange={props.onChangeGame} />}
+    </>
+  );
   return (
     <section className="card match">
       {/* Read aloud when it becomes the result. The key lets it take the focus if nothing has it. */}
-      <div aria-live="polite">
-        <Title key={match.status}>{playing ? game.name : resultOf(match, seat?.id)}</Title>
+      <div aria-live="polite" ref={heading}>
+        <Title key={match.status}>{playing ? game.name : result}</Title>
       </div>
       {playing && !seat && (
         <p>
@@ -51,27 +65,39 @@ export function MatchCard(props: Props) {
             : 'You can play in the next match.'}
         </p>
       )}
-      {view && (
-        <ScreenGuard>
-          <Suspense fallback={<p>Loading the game…</p>}>
-            <Screen
-              // The server sent it for this game.
-              view={view.view as never}
-              mySeat={seat?.id ?? null}
-              seats={seats}
-              active={online && playing && seat !== undefined}
-              send={onAct}
-              now={now}
-            />
-          </Suspense>
-        </ScreenGuard>
-      )}
-      {!playing && (
-        <>
-          <Start {...{ isHost, game, players }} onStart={props.onRematch} label="Rematch" />
-          {isHost && <ChangeGame onChange={props.onChangeGame} />}
-        </>
-      )}
+      <div className={playing ? 'stage' : 'stage over'}>
+        {/* Out of reach while the result covers it. */}
+        <div className="board" inert={ending !== null}>
+          {view && (
+            <ScreenGuard>
+              <Suspense fallback={<p>Loading the game…</p>}>
+                <Screen
+                  // The server sent it for this game.
+                  view={view.view as never}
+                  mySeat={seat?.id ?? null}
+                  seats={seats}
+                  active={online && playing && seat !== undefined}
+                  send={onAct}
+                  now={now}
+                />
+              </Suspense>
+            </ScreenGuard>
+          )}
+        </div>
+        {ending && (
+          <Ending
+            {...{ ending, result }}
+            onClose={() => {
+              setClosed(true);
+              // The button is gone, and the focus with it.
+              heading.current?.querySelector('h2')?.focus();
+            }}
+          >
+            {next}
+          </Ending>
+        )}
+      </div>
+      {!ending && next}
     </section>
   );
 }
@@ -95,10 +121,17 @@ function seatInfo({ id, player, status }: MatchInfo['seats'][number]): SeatInfo 
 
 export function resultOf({ status, seats, winners }: MatchInfo, mySeat?: string): string {
   if (status === 'failed') return 'A mistake in the game ended this match.';
-  if (winners.length === 0) return 'Nobody won.';
+  if (winners.length === 0) return 'It is a draw.';
   if (winners.some((seat) => seat === mySeat)) return 'You won!';
   const names = seats.filter(({ id }) => winners.includes(id)).map(({ player }) => player.name);
-  return `${new Intl.ListFormat('en').format(names)} won.`;
+  const won = `${new Intl.ListFormat('en').format(names)} won.`;
+  return mySeat ? `You lost. ${won}` : won;
+}
+
+/** How it ended for this player. Without a winner or a seat, it is just over. */
+export function endingOf({ winners }: MatchInfo, mySeat?: string): Tune {
+  if (!mySeat || winners.length === 0) return 'over';
+  return winners.some((seat) => seat === mySeat) ? 'won' : 'lost';
 }
 
 /** Shows an error instead of the game when its screen fails, and keeps the rest of the page. */

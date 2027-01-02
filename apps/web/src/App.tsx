@@ -10,6 +10,7 @@ import { Logo } from './Logo';
 import { Me } from './Me';
 import { gameFromHash, openRoom, roomFromHash, useHash } from './room-route';
 import { RoomPage } from './RoomPage';
+import { SoundSwitch } from './SoundSwitch';
 import { Title } from './Title';
 
 export function App() {
@@ -73,7 +74,10 @@ export function App() {
 
   return (
     <main>
-      <Logo />
+      <div className="top">
+        <Logo />
+        <SoundSwitch />
+      </div>
       <ConnectionStatus key={state.status} status={state.status} />
       {room && 'closesAt' in state && state.closesAt !== null && (
         <section className="card closing">

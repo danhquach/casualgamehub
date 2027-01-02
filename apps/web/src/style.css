@@ -60,6 +60,158 @@ main:has(.match) {
   max-width: 60rem;
 }
 
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sound {
+  flex: none;
+  min-width: 2.75rem;
+  padding: 0;
+  font-size: 1.25rem;
+}
+
+/* The board, and the result on top of it. */
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.board,
+.ending {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.over .board {
+  filter: grayscale(0.7) brightness(0.8);
+}
+
+.ending {
+  z-index: 1;
+  position: relative;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 0.55);
+}
+
+/* Stays in view on a board that is higher than the screen. */
+.ending-card {
+  position: sticky;
+  top: 1rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  max-width: 24rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem;
+  border: 4px solid var(--accent);
+  border-radius: 1rem;
+  background: var(--card);
+  text-align: center;
+}
+
+.won .ending-card {
+  border-color: #e0a100;
+}
+
+.lost .ending-card {
+  border-color: var(--line);
+}
+
+.ending-card:focus {
+  outline: none;
+}
+
+.ending-picture {
+  font-size: 4rem;
+  line-height: 1;
+}
+
+.lost .ending-picture {
+  filter: grayscale(1);
+}
+
+.ending-result {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti i {
+  position: absolute;
+  top: -1rem;
+  width: 0.6rem;
+  height: 1rem;
+  opacity: 0;
+}
+
+/* The last move is seen first, and a tap meant for the board does not press a button. */
+.ending {
+  animation: ending-in 1ms 600ms both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ending {
+    animation-duration: 300ms;
+  }
+
+  .ending-picture {
+    animation: ending-pop 500ms 700ms ease-out both;
+  }
+
+  .confetti i {
+    animation: confetti 2.4s ease-in both;
+  }
+}
+
+@keyframes ending-in {
+  from {
+    pointer-events: none;
+    opacity: 0;
+  }
+}
+
+@keyframes ending-pop {
+  from {
+    transform: scale(0.3);
+  }
+
+  60% {
+    transform: scale(1.2);
+  }
+}
+
+@keyframes confetti {
+  from {
+    top: -1rem;
+    opacity: 1;
+  }
+
+  80% {
+    opacity: 1;
+  }
+
+  to {
+    top: 100%;
+    opacity: 0;
+    transform: rotate(900deg);
+  }
+}
+
 /* Only focused by the page itself, so a screen reader continues from there. */
 h2:focus {
   outline: none;
@@ -141,7 +293,7 @@ html:has(.closing) {
 /* Stays in view during a match. */
 .closing {
   position: sticky;
-  z-index: 1;
+  z-index: 2;
   top: 0;
   gap: 0;
   padding: 0.5rem 1rem;
