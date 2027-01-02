@@ -8,26 +8,53 @@
 /* The colours of the teams are mixed with the card, so text on them stays readable. */
 .word-spies .sun {
   --team: #d98a00;
+  --on-team: #1c1e26;
 }
 
 .word-spies .moon {
   --team: #3f6ee0;
+  --on-team: #ffffff;
 }
 
-.word-spies-status {
+.word-spies .sun > .turn-sign,
+.word-spies .moon > .turn-sign {
+  border: 3px solid var(--team);
+  background: color-mix(in srgb, var(--team) 15%, var(--card));
+}
+
+.word-spies .sun > .turn-sign.act,
+.word-spies .moon > .turn-sign.act {
+  background: var(--team);
+  color: var(--on-team);
+}
+
+.word-spies .turn-sign .word-spies-sign {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.word-spies-score {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.word-spies-score li {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 1rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border-bottom: 3px solid transparent;
 }
 
-/* Only focused by the game itself, so a screen reader continues from there. */
-.word-spies-status:focus {
-  outline: none;
+.word-spies-score .turn {
+  border-color: var(--team);
 }
 
-.word-spies .warning {
-  color: var(--bad);
+.word-spies-score .word-spies-sign {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
 .word-spies h3 {
@@ -46,15 +73,16 @@
   opacity: 0.55;
 }
 
+/* Without the colour of the team, which only shows whose turn it is. */
 .word-spies-role {
-  padding: 0.5rem 0.75rem;
-  border-left: 0.375rem solid var(--team);
-  background: color-mix(in srgb, var(--team) 15%, var(--card));
+  font-size: 0.9375rem;
 }
 
-/* Spymasters know the key, so their whole screen looks different. */
+/* Spymasters know the key, so their screen looks different. */
 .word-spies-role.spymaster {
-  border: 2px dashed var(--team);
+  padding: 0.25rem 0.5rem;
+  border: 2px dashed var(--line);
+  border-radius: 0.5rem;
   font-weight: 600;
 }
 
@@ -92,6 +120,184 @@
 
 .word-spies-card[aria-disabled='true'] {
   cursor: default;
+}
+
+/* A card that is revealed turns over, and then shows what it means for the team that chose it. */
+.word-spies-board .turning {
+  position: relative;
+  z-index: 1;
+  border-radius: 0.5rem;
+}
+
+.word-spies-effect {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  font-size: 2.5rem;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.word-spies-effect::before,
+.word-spies-effect.deadly {
+  opacity: 0;
+}
+
+/* The back of the card, until it is half turned. */
+.word-spies-board .turning::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: repeating-linear-gradient(45deg, #2b3a67 0 0.5rem, #3a4c85 0.5rem 1rem);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.word-spies-effect.right::before {
+  content: '🎉';
+}
+
+.word-spies-effect.wrong::before {
+  content: '❌';
+}
+
+.word-spies-effect.nobody::before {
+  content: '💨';
+}
+
+.word-spies-effect.deadly {
+  background: #b3261e;
+  box-shadow: 0 0 0 100vmax #b3261e99;
+}
+
+.word-spies-effect.deadly::before {
+  content: '💀';
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .word-spies-board .turning {
+    animation: word-spies-turn 0.4s ease-out;
+  }
+
+  .word-spies-board .turning::after {
+    animation: word-spies-back 0.4s step-end;
+  }
+
+  .word-spies-effect.right::before {
+    animation: word-spies-rise 0.9s 0.2s ease-out;
+  }
+
+  .word-spies-effect.wrong::before {
+    animation: word-spies-shake 0.9s 0.2s ease-out;
+  }
+
+  .word-spies-effect.nobody::before {
+    animation: word-spies-blow 0.9s 0.2s ease-out;
+  }
+
+  .word-spies-effect.deadly {
+    animation: word-spies-deadly 0.9s 0.2s ease-out;
+  }
+}
+
+/* There are no backgrounds, and every border has the same colour. */
+@media (forced-colors: active) {
+  .word-spies .sun > .turn-sign.act,
+  .word-spies .moon > .turn-sign.act {
+    border: 5px solid Highlight;
+  }
+
+  .word-spies-score li:not(.turn) {
+    border-color: Canvas;
+  }
+}
+
+/* With ease-out, the card is half turned after about a third of the time. */
+@keyframes word-spies-back {
+  from {
+    opacity: 1;
+  }
+
+  32% {
+    opacity: 0;
+  }
+}
+
+@keyframes word-spies-turn {
+  from {
+    transform: perspective(30rem) rotateY(-180deg);
+  }
+}
+
+@keyframes word-spies-rise {
+  from {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+
+  60% {
+    opacity: 1;
+    transform: translateY(-20%) scale(1.4);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-60%) scale(1.4);
+  }
+}
+
+@keyframes word-spies-shake {
+  0%,
+  80% {
+    opacity: 1;
+  }
+
+  20%,
+  60% {
+    transform: translateX(-0.75rem);
+  }
+
+  40%,
+  80% {
+    transform: translateX(0.75rem);
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes word-spies-blow {
+  from {
+    opacity: 1;
+    transform: translateX(-30%);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateX(60%) scale(1.5);
+  }
+}
+
+/* One slow flash over the whole page, never more, as flashes can hurt. */
+@keyframes word-spies-deadly {
+  from {
+    opacity: 0;
+  }
+
+  30%,
+  60% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+
+  to {
+    opacity: 0;
+  }
 }
 
 .word-spies-card.sun,
@@ -136,6 +342,8 @@
 /* Stays in sight on a phone, wherever the player is on the screen. */
 .word-spies-actions.sticky {
   position: sticky;
+  /* Above the card that was just revealed. */
+  z-index: 2;
   bottom: 0;
   padding: 0.5rem 0;
   background: var(--card);

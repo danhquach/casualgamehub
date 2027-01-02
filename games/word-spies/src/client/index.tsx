@@ -1,16 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GameClientProps } from '@hub/game-sdk';
-import { TimeLeft, useAct } from '@hub/game-sdk/ui';
-import { spymasterOf, startProblem, type Action, type View } from '../view.ts';
+import { TurnSign, useAct, useLastMove } from '@hub/game-sdk/ui';
+import { spymasterOf, startProblem, TEAMS, type Action, type View } from '../view.ts';
 import { Board } from './Board.tsx';
 import { ClueForm } from './ClueForm.tsx';
+import { Sign } from './Sign.tsx';
 import './style.css';
 import { Teams } from './Teams.tsx';
-import { clueText, KIND_TEXT, lastGuessText, missedText, roleText, statusText } from './text.ts';
+import {
+  clueText,
+  KIND_TEXT,
+  lastGuess,
+  lastGuessText,
+  missedText,
+  remainingText,
+  roleText,
+  statusText,
+} from './text.ts';
 
 export default function WordSpies(props: GameClientProps<View, Action>) {
-  const { view, mySeat, seats, active, send, now } = props;
-  const { phase, players, cards, turn, clues } = view;
+  const { view, mySeat, seats, active, send, now, holdResult } = props;
+  const { phase, players, cards, turn, clues, remaining } = view;
   const { act, sending, refusal } = useAct(send, view.endsAt);
   const status = useRef<HTMLDivElement>(null);
   const lastFocus = useRef<Element>(null);
@@ -28,6 +38,16 @@ export default function WordSpies(props: GameClientProps<View, Action>) {
     canGuess && choice.clue === clues.length && !cards[choice.card]!.revealed ? choice.card : null;
   const mayPass = canGuess && clues.at(-1)!.guesses.length > 0;
   const missed = missedText(view, me);
+  const needsSpymaster = playing && !!me?.team && !spymasterOf(players, me.team);
+  /** Not `canAct`: the sign stays the same while something is sent. */
+  const mustAct = playing
+    ? me?.team === turn && (needsSpymaster || me.role === (phase === 'clue' ? 'spymaster' : 'guesser'))
+    : setup && me !== null && !me.team;
+
+  useLastMove(holdResult, view.end === 'agents' || view.end === 'assassin', 1000);
+  // A card that was revealed before the page was opened does not turn.
+  const guess = lastGuess(view);
+  const [oldGuess] = useState(guess?.id);
 
   const givesClue = spymaster && phase === 'clue' && turn === me.team;
   const alert = refusal && <p role="alert">{refusal}</p>;
@@ -41,18 +61,39 @@ export default function WordSpies(props: GameClientProps<View, Action>) {
 
   return (
     <div className="word-spies" onFocus={({ target }) => (lastFocus.current = target)}>
-      <div className="word-spies-status" ref={status} tabIndex={-1}>
-        <div aria-live="polite">
+      {/* In the colour of the team whose turn it is. */}
+      <div className={turn ?? ''}>
+        <TurnSign
+          ref={status}
+          icon={turn && <Sign kind={turn} />}
+          act={mustAct}
+          endsAt={view.endsAt}
+          now={now}
+        >
           <p>{lastGuessText(view)}</p>
           <p>
             <strong>{statusText(view, me)}</strong>
           </p>
-          {missed && <p className="warning">{missed}</p>}
-        </div>
-        {view.endsAt !== null && <TimeLeft endsAt={view.endsAt} now={now} />}
+          {missed && <p>{missed}</p>}
+        </TurnSign>
       </div>
+      {!setup && (
+        <ul className="word-spies-score" aria-label="Score">
+          {TEAMS.map((team) => (
+            <li key={team} className={`${team} ${team === turn ? 'turn' : ''}`}>
+              <Sign kind={team} />
+              <span>
+                <strong>{KIND_TEXT[team]}</strong>
+                {team === me?.team && ' (your team)'}: {remainingText(remaining[team])}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
       {playing && me?.team && (
-        <p className={`word-spies-role ${me.team} ${me.role}`}>{roleText(me)}</p>
+        <p className={`word-spies-role ${me.role}`}>
+          <span aria-hidden>{me.role === 'spymaster' ? '🔑' : '🔍'}</span> {roleText(me)}
+        </p>
       )}
       {givesClue && (
         <ClueForm
@@ -61,7 +102,7 @@ export default function WordSpies(props: GameClientProps<View, Action>) {
           alert={alert}
         />
       )}
-      {playing && me?.team && !spymasterOf(players, me.team) && (
+      {needsSpymaster && (
         <div className="row">
           <button
             type="button"
@@ -79,6 +120,7 @@ export default function WordSpies(props: GameClientProps<View, Action>) {
           cards={cards}
           chosen={chosen}
           onChoose={guesser ? (card) => setChoice({ card, clue: clues.length }) : null}
+          reveal={guess && guess.id !== oldGuess ? guess : null}
           active={canGuess}
         />
       )}

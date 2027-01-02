@@ -1,7 +1,7 @@
 import type { SeatId, SeatInfo } from '@hub/game-sdk';
 import { spymasterOf, TEAMS, type Role, type Team, type View } from '../view.ts';
 import { Sign } from './Sign.tsx';
-import { KIND_TEXT, remainingText } from './text.ts';
+import { KIND_TEXT } from './text.ts';
 
 interface Props {
   view: View;
@@ -13,7 +13,7 @@ interface Props {
 
 /** Who is in each team, and in the setup the buttons to join. */
 export function Teams({ view, mySeat, seats, onJoin }: Props) {
-  const { phase, players, turn, remaining } = view;
+  const { phase, players, turn } = view;
   const setup = phase === 'setup';
   const me = players.find(({ seat }) => seat === mySeat);
 
@@ -64,7 +64,6 @@ export function Teams({ view, mySeat, seats, onJoin }: Props) {
               <Sign kind={team} /> {KIND_TEXT[team]}
               {turn === team && <span className="word-spies-turn"> ▶ on turn</span>}
             </h3>
-            {!setup && <p>{remainingText(remaining[team])}</p>}
             {list(team)}
             {setup && me && (
               <div className="row">

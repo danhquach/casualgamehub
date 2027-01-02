@@ -6,6 +6,7 @@ import {
   type Clue,
   type Kind,
   type Player,
+  type Team,
   type View,
 } from '../view.ts';
 
@@ -22,18 +23,33 @@ export const clueText = ({ word, number }: Clue) => `“${word}”, ${number}`;
 
 export const remainingText = (number: number) => `${count(number, 'agent', 'agents')} to find`;
 
-/** What the last guess revealed. */
-export function lastGuessText({ clues, cards }: View): string {
+/** The last card that was revealed, and the team that did it. `id` is new for each. */
+export function lastGuess({ clues }: Pick<View, 'clues'>) {
   const clue = clues.findLast(({ guesses }) => guesses.length > 0);
-  if (!clue) return '';
-  const { word, kind } = cards[clue.guesses.at(-1)!]!;
+  if (!clue) return null;
+  const id = clues.reduce((sum, { guesses }) => sum + guesses.length, 0);
+  return { id, team: clue.team, card: clue.guesses.at(-1)! };
+}
+
+/** What a revealed card means for the team that chose it. */
+export function outcomeOf(team: Team, kind: Kind): 'right' | 'wrong' | 'nobody' | 'deadly' {
+  if (kind === 'assassin') return 'deadly';
+  if (kind === 'neutral') return 'nobody';
+  return kind === team ? 'right' : 'wrong';
+}
+
+/** What the last guess revealed. */
+export function lastGuessText(view: View): string {
+  const last = lastGuess(view);
+  if (!last) return '';
+  const { word, kind } = view.cards[last.card]!;
   const what =
     kind === 'assassin'
       ? 'the assassin'
       : kind === 'neutral'
         ? 'nobody special'
         : `an agent of ${KIND_TEXT[kind!]}`;
-  return `${KIND_TEXT[clue.team]} chose “${word}”: ${what}.`;
+  return `${KIND_TEXT[last.team]} chose “${word}”: ${what}.`;
 }
 
 /** What happens now, seen by `me`, who is null for a spectator. */
