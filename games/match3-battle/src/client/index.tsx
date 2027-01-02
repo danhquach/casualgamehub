@@ -22,11 +22,13 @@ import { MAX_DEFENCE, SKILLS, type Action, type PlayerView, type View } from '..
 import { Board, Gems } from './Board.tsx';
 import { Gem } from './Gem.tsx';
 import { Change, Impact, useFlights, useHits, type Hit, type Shows } from './Impact.tsx';
+import { useLayout } from './layout.ts';
 import { BoardShow, type Shown } from './show.ts';
 import { Charge } from './Skills.tsx';
 import { shownStats } from './stats.ts';
 import './style.css';
 import { endText, iceText, moveText, nameOf, skillsText } from './text.ts';
+import { Waiting } from './Waiting.tsx';
 
 const withoutMovement = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -183,13 +185,31 @@ function Mine({ active, send, show, ...props }: MineProps) {
   );
 }
 
-export default function Match3Battle(props: GameClientProps<View, Action>) {
-  const { view, mySeat, seats, active, send, now, holdResult } = props;
+interface PlayingProps extends Omit<GameClientProps<View, Action>, 'seats'> {
+  /** Of the boards. */
+  look: string;
+  /** Gives "You" for the viewer. */
+  playerName: (seat: string) => string;
+  titleOf: (seat: SeatId) => ReactNode;
+  /** Whether the page was there before the countdown. */
+  waited: boolean;
+}
+
+/** From the countdown to the end. */
+function Playing(props: PlayingProps) {
+  const { view, mySeat, active, send, now, holdResult, look, playerName, titleOf, waited } = props;
   const { phase, players, maxHealth, endsAt } = view;
   const me = players.find(({ seat }) => seat === mySeat) ?? null;
   const others = players.filter((player) => player !== me);
   const sky = useRef<HTMLDivElement>(null);
   const shows = [useShow(players[0]!, now), useShow(players[1]!, now)] as const;
+  const status = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // The button that had the focus is gone, so a screen reader goes on here.
+    if (waited && document.activeElement === document.body) {
+      status.current!.focus({ preventScroll: true });
+    }
+  }, [waited]);
   // The last hit is seen before the result.
   const ending =
     phase === 'over' && players.some(({ move }, i) => move?.id !== shows[i]!.shown.landed?.id);
@@ -204,22 +224,9 @@ export default function Match3Battle(props: GameClientProps<View, Action>) {
     return { player, other, shown, otherShown, maxHealth, sky, title: titleOf(player.seat) };
   };
 
-  const playerName = (seat: string) =>
-    seat === mySeat ? 'You' : seats.find(({ id }) => id === seat)!.name;
-  const titleOf = (seat: SeatId) => {
-    const { avatar, name, status } = seats.find(({ id }) => id === seat)!;
-    return (
-      <>
-        <span aria-hidden>{avatar}</span> {name}
-        {seat === mySeat && <span className="muted"> (you)</span>}
-        {status === 'offline' && <span className="muted"> (offline)</span>}
-      </>
-    );
-  };
-
   return (
-    <div className="match3-battle">
-      <div className="match3-battle-status">
+    <>
+      <div className="match3-battle-status" ref={status} tabIndex={-1}>
         <div aria-live="polite">
           <p>
             <strong>
@@ -258,7 +265,7 @@ export default function Match3Battle(props: GameClientProps<View, Action>) {
           />
         )}
       </div>
-      <div className="match3-battle-players">
+      <div className={`match3-battle-players ${look}`}>
         {others.map((player) => (
           <Other key={player.seat} {...propsOf(player)} />
         ))}
@@ -272,6 +279,62 @@ export default function Match3Battle(props: GameClientProps<View, Action>) {
         )}
         <div className="match3-battle-sky" ref={sky} aria-hidden />
       </div>
+    </>
+  );
+}
+
+export default function Match3Battle(props: GameClientProps<View, Action>) {
+  const { mySeat, seats, ...rest } = props;
+  const { players } = props.view;
+  const [layout, changeLayout] = useLayout();
+  const isPlayer = players.some(({ seat }) => seat === mySeat);
+  const look = isPlayer
+    ? [layout.right && 'right', layout.large && 'large'].filter(Boolean).join(' ')
+    : '';
+  const playerName = (seat: string) =>
+    seat === mySeat ? 'You' : seats.find(({ id }) => id === seat)!.name;
+  const titleOf = (seat: SeatId) => {
+    const { avatar, name, status } = seats.find(({ id }) => id === seat)!;
+    return (
+      <>
+        <span aria-hidden>{avatar}</span> {name}
+        {seat === mySeat && <span className="muted"> (you)</span>}
+        {status === 'offline' && <span className="muted"> (offline)</span>}
+      </>
+    );
+  };
+
+  const waiting = players.some(({ board }) => board.length === 0);
+  const [waited] = useState(waiting);
+  const shared = { ...rest, mySeat, look, playerName, titleOf };
+  return (
+    <div className="match3-battle">
+      {/* There all the time, so the start is read aloud wherever the focus is. */}
+      <p className="match3-battle-read" aria-live="polite">
+        {waited && props.view.phase === 'ready' && 'Both players are ready.'}
+      </p>
+      {/* Outside of both, so it keeps the focus when the match starts. */}
+      {isPlayer && (
+        <div className="match3-battle-layout" role="group" aria-label="Your board">
+          <label>
+            <input
+              type="checkbox"
+              checked={layout.right}
+              onChange={({ target }) => changeLayout({ right: target.checked })}
+            />
+            My board on the right
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={layout.large}
+              onChange={({ target }) => changeLayout({ large: target.checked })}
+            />
+            My board larger
+          </label>
+        </div>
+      )}
+      {waiting ? <Waiting {...shared} /> : <Playing {...shared} waited={waited} />}
       <Help />
     </div>
   );
@@ -290,6 +353,7 @@ function Help() {
     <details>
       <summary>How to play</summary>
       <ul>
+        <li>The match starts when both players are ready. The gems come with the countdown.</li>
         <li>❤️ is health, and 🛡️ defence. Who has no health left loses.</li>
         <li>Swipe a gem, or choose it and then the one next to it. The swap has to make a line.</li>
         <li>

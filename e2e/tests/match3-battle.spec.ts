@@ -8,8 +8,8 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const grid = (page: Page) => page.getByRole('grid', { name: 'Your gems' });
 const cells = (page: Page) => grid(page).getByRole('gridcell');
 
-/** The first player makes a room and starts a match, the second one joins, the others watch. */
-async function start(pages: Page[]) {
+/** The first player makes a room, the second one joins, the others watch. Nobody is ready yet. */
+async function open(pages: Page[]) {
   const [host, ...guests] = pages;
   await host!.goto('./');
   await createRoom(host!, 'Match-3 Battle');
@@ -21,6 +21,13 @@ async function start(pages: Page[]) {
   await expect(players).toHaveCount(pages.length);
   await expect(players.filter({ hasText: 'watching' })).toHaveCount(pages.length - 2);
   await button(host!, 'Start').click();
+  await expect(host!.getByText('The match starts when both players are ready.', { exact: true })).toBeVisible();
+}
+
+/** The same, and both players are ready and can swap. */
+async function start(pages: Page[]) {
+  await open(pages);
+  for (const page of pages.slice(0, 2)) await button(page, 'Ready').click();
   for (const page of pages.slice(0, 2)) {
     await expect(cells(page)).toHaveCount(SIZE * SIZE);
     await expect(grid(page)).toHaveAttribute('aria-disabled', 'false');
@@ -215,6 +222,146 @@ test('a full match to a win with 150 ms to the server and back', async ({ openPl
   await expect(loser.getByRole('heading', { name: /won\.$/ })).toBeVisible();
 });
 
+test('the match starts when both are ready, and not before', async ({ openPlayers }) => {
+  const pages = await openPlayers(3);
+  const [alice, bob, carol] = pages;
+  await open(pages);
+  const late = (page: Page) => page.getByText('Not ready yet');
+  const takeBack = 'Wait, not ready';
+  for (const page of pages) await expect(late(page)).toHaveCount(2);
+  await expect(carol.getByText(/^Waiting for .+ and .+ to be ready\.$/)).toBeVisible();
+  await expect(button(carol, 'Ready')).toHaveCount(0);
+
+  await button(alice, 'Ready').press('Enter');
+  for (const page of pages) await expect(late(page)).toHaveCount(1);
+  // The button stays where it is, and has the focus.
+  await expect(button(alice, takeBack)).toBeFocused();
+  await expect(bob.getByText(/ is ready\. Press Ready to start\.$/)).toBeVisible();
+  await button(alice, takeBack).press('Enter');
+  for (const page of pages) await expect(late(page)).toHaveCount(2);
+  // The second click does not take it back.
+  await button(bob, 'Ready').dblclick();
+  await expect(button(bob, takeBack)).toBeVisible();
+
+  // Longer than the countdown. Nothing starts, and a reload changes nothing.
+  await alice.waitForTimeout(3500);
+  await bob.reload();
+  await expect(button(bob, takeBack)).toBeVisible();
+  for (const page of pages) {
+    await expect(late(page)).toHaveCount(1);
+    await expect(page.getByRole('timer')).toHaveCount(0);
+    await expect(page.locator('.match3-battle-gems')).toHaveCount(0);
+  }
+
+  await button(alice, 'Ready').press('Enter');
+  for (const page of pages) {
+    await expect(page.getByText(/^Starts in: 0:0[1-3]$/)).toBeVisible();
+    await expect(page.locator('.match3-battle-gems')).toHaveCount(2);
+  }
+  // The button is gone, so a screen reader goes on with what happens now.
+  await expect(alice.locator(':focus')).toContainText('Get ready.');
+  await expect(grid(alice)).toHaveAttribute('aria-disabled', 'true');
+  await expect(grid(alice)).toHaveAttribute('aria-disabled', 'false');
+  await expect(alice.getByText(/^Time left: (3:00|2:5\d)$/)).toBeVisible();
+
+  // A rematch asks both again. Who leaves while waiting loses.
+  const { hash } = new URL(alice.url());
+  await button(bob, 'Leave room').click();
+  await expect(alice.getByRole('heading', { name: 'You won!' })).toBeVisible();
+  await bob.goto(`./${hash}`);
+  await carol.getByLabel('Only watch').check();
+  await expect(alice.getByRole('listitem').filter({ hasText: 'watching' })).toHaveCount(1);
+  await button(alice, 'Rematch').click();
+  for (const page of pages) await expect(late(page)).toHaveCount(2);
+  await button(alice, 'Ready').click();
+  await button(bob, 'Leave room').click();
+  await expect(alice.getByRole('heading', { name: 'You won!' })).toBeVisible();
+  await expect(alice.getByText(/ left\.$/)).toBeVisible();
+});
+
+test('each player chooses the side and the size of their own board', async ({ openPlayers }) => {
+  const pages = await openPlayers(2, { viewport: { width: 1280, height: 800 } });
+  await open(pages);
+  const [player, opponent] = pages;
+  const choice = (page: Page, name: string) => page.getByRole('checkbox', { name });
+  const right = choice(player, 'My board on the right');
+  const large = choice(player, 'My board larger');
+  const boards = async (page: Page) => {
+    const boxes = ['mine', 'other'].map((whose) =>
+      page.locator(`.match3-battle-${whose} .match3-battle-board`).boundingBox(),
+    );
+    const [mine, other] = await Promise.all(boxes);
+    return { mine: mine!, other: other! };
+  };
+  const expectLayout = async (page: Page, side: 'left' | 'right', size: 'equal' | 'large') => {
+    const { mine, other } = await boards(page);
+    expect(mine.x < other.x ? 'left' : 'right').toBe(side);
+    if (size === 'equal') expect(mine.width).toBeCloseTo(other.width, 0);
+    else expect(mine.width).toBeGreaterThan(1.3 * other.width);
+    // Both are squares.
+    for (const { width, height } of [mine, other]) expect(width).toBeCloseTo(height, 0);
+  };
+  await expectLayout(player, 'left', 'equal');
+  const equal = (await boards(player)).mine.width;
+
+  // While waiting, with only the keyboard. The focus stays when the match starts.
+  await button(player, 'Ready').click();
+  await right.focus();
+  await player.keyboard.press('Space');
+  await expect(right).toBeChecked();
+  await expectLayout(player, 'right', 'equal');
+  await button(opponent, 'Ready').click();
+  await expect(grid(player)).toHaveAttribute('aria-disabled', 'false');
+  await expect(right).toBeFocused();
+  await expectLayout(player, 'right', 'equal');
+
+  // During the match, also with a gem that is already chosen.
+  const { from, to } = await bestSwap(player);
+  await cells(player).nth(from).click();
+  for (const [side, size] of [
+    ['right', 'large'],
+    ['left', 'large'],
+    ['left', 'equal'],
+    ['right', 'large'],
+  ] as const) {
+    await right.setChecked(side === 'right');
+    await large.setChecked(size === 'large');
+    await expectLayout(player, side, size);
+    if (size === 'large') expect((await boards(player)).mine.width).toBeGreaterThan(equal);
+    const parts = player.locator(
+      '.match3-battle-board, .match3-battle-bars, .match3-battle-charge, .match3-battle-layout, [role=timer]',
+    );
+    await expect(parts).toHaveCount(8);
+    for (const part of await parts.all()) await expect(part).toBeInViewport({ ratio: 1 });
+    const wide = await player.locator('html').evaluate((html) => html.scrollWidth);
+    expect(wide).toBeLessThanOrEqual(1280);
+  }
+  await expect(cells(player).nth(from)).toHaveAttribute('aria-selected', 'true');
+  await cells(player).nth(to).click();
+  await expect(player.getByText('No swap yet.')).toHaveCount(1);
+
+  // Also larger on a phone on its side, where there is less room.
+  await player.setViewportSize({ width: 844, height: 390 });
+  await expectLayout(player, 'right', 'large');
+  const low = (await boards(player)).mine.width;
+  await large.uncheck();
+  expect(low).toBeGreaterThan((await boards(player)).mine.width);
+  await large.check();
+  await player.setViewportSize({ width: 1280, height: 800 });
+
+  // It is only for this player, and remembered.
+  await expectLayout(opponent, 'left', 'equal');
+  await player.reload();
+  await expect(right).toBeChecked();
+  await expect(large).toBeChecked();
+  await expectLayout(player, 'right', 'large');
+  await player.evaluate(() => localStorage.setItem('match3-battle.layout', '{"right":"<b>"}'));
+  await player.reload();
+  await expect(right).not.toBeChecked();
+  await expect(large).not.toBeChecked();
+  await expectLayout(player, 'left', 'equal');
+});
+
 test('a swap that is not possible goes back', async ({ openPlayers }) => {
   const [player, other] = await openPlayers(2);
   const network = await controlNetwork(player, 1000);
@@ -297,8 +444,23 @@ for (const [screen, width, height] of [
 ] as const) {
   test(`both players fit on ${screen} without scrolling`, async ({ openPlayers }) => {
     const pages = await openPlayers(2, { viewport: { width, height } });
-    await start(pages);
+    // A choice from a wide screen changes nothing on a phone, where it is hidden.
+    if (screen !== 'a laptop') {
+      await pages[0].addInitScript(() => localStorage.setItem('match3-battle.layout', 'right large'));
+    }
+    await open(pages);
     const [player] = pages;
+    await expect(player.getByRole('checkbox', { name: /^My board/ })).toHaveCount(
+      screen === 'a laptop' ? 2 : 0,
+    );
+    await expect(player.locator('.match3-battle-empty')).toHaveCount(2);
+    for (const board of await player.locator('.match3-battle-empty').all()) {
+      await expect(board).toBeInViewport({ ratio: 1 });
+    }
+    const total = await player.locator('html').evaluate((html) => html.scrollWidth);
+    expect(total).toBeLessThanOrEqual(width);
+    for (const page of pages) await button(page, 'Ready').click();
+    await expect(grid(player)).toHaveAttribute('aria-disabled', 'false');
     const other = player.getByRole('img', { name: /^Gems/ });
     const parts = [
       grid(player),

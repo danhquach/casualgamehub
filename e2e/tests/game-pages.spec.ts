@@ -24,7 +24,7 @@ test('a player finds the room of another in the list of the game', async ({ open
   await room.getByRole('button', { name: /^Join/ }).click();
   await expect(players(alice)).toHaveCount(2);
   await alice.getByRole('button', { name: 'Start' }).click();
-  await expect(bob.getByRole('grid', { name: 'Your gems' })).toBeVisible();
+  await expect(bob.getByRole('button', { name: 'Ready', exact: true })).toBeVisible();
 
   // Whoever comes now can watch.
   await carol.getByRole('link', { name: 'Match-3 Battle' }).click();

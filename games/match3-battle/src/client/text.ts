@@ -60,6 +60,23 @@ export function chargeText(charge: PlayerView['charge']): string {
   return KINDS.map((kind, i) => `${kind} ${(charge[i]! / FULL_CHARGE) * 100}%`).join(', ');
 }
 
+/** Who has to get ready, seen by `mySeat`. `playerName` can give "You". */
+export function waitText(
+  { players }: Pick<View, 'players'>,
+  mySeat: string | null,
+  playerName: (seat: string) => string,
+): string {
+  const late = players.filter(({ ready }) => !ready).map(({ seat }) => seat);
+  const names = new Intl.ListFormat('en').format(late.filter((seat) => seat !== mySeat).map(playerName));
+  if (!late.some((seat) => seat === mySeat)) {
+    const waiting = `Waiting for ${names} to be ready.`;
+    return mySeat ? `You are ready. ${waiting}` : waiting;
+  }
+  if (names) return 'The match starts when both players are ready.';
+  const other = players.find(({ seat }) => seat !== mySeat)!;
+  return `${playerName(other.seat)} is ready. Press Ready to start.`;
+}
+
 /** Why the match ended. `nameOf` can give "You". */
 export function endText({ end, winner, players }: View, playerName: (seat: string) => string): string {
   const loser = players.find(({ seat }) => seat !== winner)!.seat;

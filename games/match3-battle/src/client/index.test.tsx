@@ -5,6 +5,7 @@ import { FROZEN } from '../board';
 import type { Move, PlayerView, View } from '../view';
 import { lookOf } from './Impact';
 import Match3Battle from './index';
+import { readLayout, writeLayout } from './layout';
 import { cellText, chargeText, endText, iceText, moveText, skillsOf } from './text';
 
 const [A, B]: [SeatId, SeatId] = ['seat-1', 'seat-2'];
@@ -20,7 +21,7 @@ const move: Move = {
 const use = { damage: 0, blocked: 0, frozen: 0, defence: 0, health: 0 };
 const player = (seat: SeatId): PlayerView => {
   const charge = [7, 0, 0, 0, 3];
-  return { seat, health: 60, defence: 12, charge, damage: 0, board, readyAt: 0, move: null };
+  return { seat, ready: true, health: 60, defence: 12, charge, damage: 0, board, readyAt: 0, move: null };
 };
 const view: View = {
   phase: 'playing',
@@ -69,6 +70,68 @@ test('nobody can play before the start or after the end', () => {
   expect(render(A, over)).toContain('aria-disabled="true"');
   expect(render(null, over)).toContain('seat-1&lt;/b&gt; had no health left.');
   expect(render(A, over)).toContain('You had no health left.');
+});
+
+test('before both are ready, everyone sees who is, and only players have a button', () => {
+  const waiting = (mySeat: SeatId | null, a: boolean, b: boolean) => {
+    const players: View['players'] = [
+      { ...player(A), ready: a, board: [] },
+      { ...player(B), ready: b, board: [] },
+    ];
+    return render(mySeat, { phase: 'waiting', endsAt: null, players });
+  };
+  const nobody = waiting(A, false, false);
+  expect(nobody).toContain('The match starts when both players are ready.');
+  expect(nobody.match(/Not ready yet/g)).toHaveLength(2);
+  expect(nobody).toMatch(/class="main" aria-disabled="false">Ready</);
+  expect(nobody).not.toContain('role="timer"');
+  expect(nobody).not.toContain('gridcell');
+  expect(waiting(A, true, false)).toMatch(/You are ready\. Waiting for [^.]*seat-2[^.]* to be ready\./);
+  expect(waiting(A, true, false)).toContain('>Wait, not ready<');
+  expect(waiting(A, false, true)).toContain('is ready. Press Ready to start.');
+  const watching = waiting(null, false, false);
+  expect(watching).toMatch(/Waiting for [^.]*seat-1[^.]* and [^.]*seat-2[^.]* to be ready\./);
+  expect(watching).not.toContain('<button');
+});
+
+test('a match can end before there are gems', () => {
+  const players: View['players'] = [
+    { ...player(A), board: [] },
+    { ...player(B), ready: false, board: [] },
+  ];
+  const html = render(A, { phase: 'over', endsAt: null, players, winner: A, end: 'left' });
+  expect(html).toContain('seat-2&lt;/b&gt; left.');
+  expect(html).not.toMatch(/Not ready yet|<button/);
+});
+
+test('only players can choose a layout, and begin with the default', () => {
+  const html = render(A);
+  expect(html.match(/type="checkbox"/g)).toHaveLength(2);
+  expect(html).not.toContain('checked');
+  expect(html).toContain('class="match3-battle-players "');
+  expect(render(null)).not.toContain('checkbox');
+});
+
+test('a saved layout comes back, and anything else gives the default', () => {
+  for (const right of [false, true]) {
+    for (const large of [false, true]) {
+      expect(readLayout(writeLayout({ right, large }))).toEqual({ right, large });
+    }
+  }
+  const wrong = [
+    null,
+    '',
+    'right',
+    'RIGHT LARGE',
+    'right large ',
+    'right\u{200b} large',
+    '{"right":true}',
+    '{"__proto__":{"right":true}}',
+    '<img src=x onerror=alert(1)>',
+    'constructor',
+    'right large'.repeat(100_000),
+  ];
+  for (const saved of wrong) expect(readLayout(saved)).toEqual({ right: false, large: false });
 });
 
 test('the own health and ice are said in words', () => {

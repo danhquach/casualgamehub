@@ -12,7 +12,7 @@ const rng = seededRng('show');
 const start = (): PlayerView => {
   const board = newBoard(rng);
   const numbers = { health: 1, defence: 0, charge: [0, 0, 0, 0, 0], damage: 0 };
-  return { seat: 'seat-1', ...numbers, board, readyAt: 0, move: null };
+  return { seat: 'seat-1', ready: true, ...numbers, board, readyAt: 0, move: null };
 };
 
 /** The player after a move that the server got at this time. */

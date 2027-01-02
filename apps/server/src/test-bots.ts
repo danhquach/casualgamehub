@@ -71,11 +71,12 @@ function poker({ handNumber, turn, options }: PokerView, seat: string) {
 
 interface Match3View {
   phase: string;
-  players: { seat: string; board: number[]; readyAt: number }[];
+  players: { seat: string; ready: boolean; board: number[]; readyAt: number }[];
 }
 
 function match3Battle({ phase, players }: Match3View, seat: string, now: number) {
-  const { board, readyAt } = players.find((player) => player.seat === seat)!;
+  const { board, ready, readyAt } = players.find((player) => player.seat === seat)!;
+  if (phase === 'waiting') return ready ? null : { type: 'ready', ready: true };
   if (phase !== 'playing' || now < readyAt) return null;
   const swaps = board.flatMap((_, from) =>
     [from + 1, from + 8]

@@ -14,6 +14,7 @@ const move = (...skills: Partial<SkillUse>[]): Move => ({
 });
 const player = (change: Partial<PlayerView>): PlayerView => ({
   seat: 'seat-1',
+  ready: true,
   health: 50,
   defence: 10,
   charge: [0, 0, 0, 0, 0],

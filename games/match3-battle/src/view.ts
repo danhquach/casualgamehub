@@ -38,8 +38,13 @@ interface Skill {
 
 const cell = z.int().min(0).max(CELLS - 1);
 
-export const actionSchema = z.strictObject({ type: z.literal('swap'), from: cell, to: cell });
+export const actionSchema = z.discriminatedUnion('type', [
+  /** Before the start. `ready: false` takes it back. */
+  z.strictObject({ type: z.literal('ready'), ready: z.boolean() }),
+  z.strictObject({ type: z.literal('swap'), from: cell, to: cell }),
+]);
 export type Action = z.infer<typeof actionSchema>;
+export type Swap = Extract<Action, { type: 'swap' }>;
 
 /** Lines that are cleared together, and what the board is after gems fell down. */
 export interface Step {
@@ -75,13 +80,18 @@ export interface Move {
 
 export interface PlayerView {
   seat: SeatId;
+  /** Whether they want to start. */
+  ready: boolean;
   health: number;
   defence: number;
   /** For each element, in the order of `KINDS`. Always less than `FULL_CHARGE`. */
   charge: readonly number[];
   /** All damage they dealt, without what defence took. */
   damage: number;
-  /** The board now, after all steps of the last move and with ice from the opponent. */
+  /**
+   * The board now, after all steps of the last move and with ice from the opponent. Empty until
+   * both players are ready.
+   */
   board: Board;
   /** When they can swap again. */
   readyAt: number;
@@ -90,12 +100,15 @@ export interface PlayerView {
 
 /** Everyone sees everything. There are no secrets: gems are only drawn when they fall. */
 export interface View {
-  /** In "ready", the boards can be seen but not played yet. */
-  phase: 'ready' | 'playing' | 'over';
+  /**
+   * In "waiting", not both players are ready yet. In "ready", the boards can be seen but not played
+   * yet.
+   */
+  phase: 'waiting' | 'ready' | 'playing' | 'over';
   players: PlayerView[];
   /** The health at the start, and the most there can be. */
   maxHealth: number;
-  /** When the phase ends. Null after the match. */
+  /** When the phase ends. Null while waiting and after the match. */
   endsAt: number | null;
   /** Null while the match runs, and for a draw. */
   winner: SeatId | null;
