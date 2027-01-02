@@ -155,8 +155,10 @@ test('what a screen reader gets in a room', async ({ openPlayers }) => {
       - heading "Next game" [level=2]
       - text: Game
       - combobox "Game"
-      - text: Time for each shot
-      - combobox "Time for each shot"
+      - text: Mode
+      - combobox "Mode"
+      - text: Time for each turn
+      - combobox "Time for each turn"
       - button "Start"
   `);
   // Changes are read without moving the focus.

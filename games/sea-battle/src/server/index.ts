@@ -1,11 +1,12 @@
 import type { ConfigOf, GameModule, SeatId } from '@hub/game-sdk';
-import { fleetCells, randomFleet, type Fleet } from '../fleet.ts';
+import { CELL_COUNT, fleetCells, randomFleet, type Fleet } from '../fleet.ts';
 import { manifest } from '../manifest.ts';
 import {
   actionSchema,
   MAX_MISSED_TURNS,
   type Action,
   type Board,
+  type Mode,
   type View,
 } from '../view.ts';
 import { bot } from './bot.ts';
@@ -22,13 +23,18 @@ interface Side {
 }
 
 export interface State {
+  mode: Mode;
   turnSeconds: number;
   seats: [SeatId, SeatId];
   sides: Record<SeatId, Side>;
   phase: View['phase'];
   /** Who shoots next, or first. */
   turn: SeatId;
-  /** Counts turns, so each has its own deadline. */
+  /** In this turn. */
+  shotsLeft: number;
+  /** Whether there was a shot in this turn. */
+  shotFired: boolean;
+  /** Goes up with every new time limit, so each has its own deadline. */
   turnNumber: number;
   endsAt: number;
   lastShooter: SeatId | null;
@@ -48,11 +54,21 @@ function withSide(state: State, seat: SeatId, change: Partial<Side>): State {
   return { ...state, sides: { ...state.sides, [seat]: { ...state.sides[seat]!, ...change } } };
 }
 
+/** How many shots this player gets in a turn that starts now. */
+function shotsFor(state: State, seat: SeatId): number {
+  if (state.mode !== 'salvo') return 1;
+  const { fleet, shots } = state.sides[seat]!;
+  const afloat = fleetCells(fleet!)!.filter((ship) => !ship.every((cell) => shots.includes(cell)));
+  return Math.min(afloat.length, CELL_COUNT - state.sides[otherSeat(state, seat)]!.shots.length);
+}
+
 function startTurn(state: State, turn: SeatId, now: number): State {
   return {
     ...state,
     phase: 'playing',
     turn,
+    shotsLeft: shotsFor(state, turn),
+    shotFired: false,
     turnNumber: state.turnNumber + 1,
     endsAt: now + state.turnSeconds * 1000,
   };
@@ -75,8 +91,14 @@ function shoot(state: State, seat: SeatId, cell: number, now: number): State {
   let next: State = { ...state, lastShooter: seat };
   next = withSide(next, seat, { missed: 0 });
   next = withSide(next, target, { shots });
-  const allSunk = fleetCells(fleet!)!.flat().every((covered) => shots.includes(covered));
-  return allSunk ? finish(next, seat, 'sunk') : startTurn(next, target, now);
+  const covered = fleetCells(fleet!)!.flat();
+  if (covered.every((each) => shots.includes(each))) return finish(next, seat, 'sunk');
+  // With the full time again.
+  if (state.mode === 'streak' && covered.includes(cell)) {
+    return { ...startTurn(next, seat, now), shotFired: true };
+  }
+  const shotsLeft = state.shotsLeft - 1;
+  return shotsLeft > 0 ? { ...next, shotsLeft, shotFired: true } : startTurn(next, target, now);
 }
 
 function boardFor({ fleet, shots, missed }: Side, showAll: boolean): Board {
@@ -113,15 +135,18 @@ export const game: Rules = {
   manifest,
   actionSchema,
 
-  setup({ now, rng }, [first, second], { turnSeconds }) {
+  setup({ now, rng }, [first, second], { mode, turnSeconds }) {
     const seats: State['seats'] = [first!, second!];
     const side: Side = { fleet: null, shots: [], missed: 0 };
     return {
+      mode,
       turnSeconds,
       seats,
       sides: Object.fromEntries(seats.map((seat) => [seat, side])),
       phase: 'placing',
       turn: seats[rng.int(2)]!,
+      shotsLeft: 0,
+      shotFired: false,
       turnNumber: 0,
       endsAt: now + PLACING_MS,
       lastShooter: null,
@@ -160,24 +185,28 @@ export const game: Rules = {
       return late.reduce((next, seat) => place(next, seat, randomFleet(rng.int), now), state);
     }
     const { turn } = state;
+    const other = otherSeat(state, turn);
+    if (state.shotFired) return startTurn(state, other, now);
     const missed = state.sides[turn]!.missed + 1;
     const next = withSide(state, turn, { missed });
-    const other = otherSeat(state, turn);
     return missed < MAX_MISSED_TURNS
       ? startTurn(next, other, now)
       : finish(next, other, 'too-slow');
   },
 
   viewFor(state, viewer) {
-    const { phase, seats, sides, turn, endsAt, winner, end } = state;
+    const { mode, phase, seats, sides, turn, shotsLeft, shotFired, endsAt, winner, end } = state;
     const boards = seats.map((seat) => [
       seat,
       boardFor(sides[seat]!, seat === viewer || phase === 'over'),
     ]);
     return {
+      mode,
       phase,
       boards: Object.fromEntries(boards),
       turn: phase === 'playing' ? turn : null,
+      shotsLeft: phase === 'playing' ? shotsLeft : null,
+      again: phase === 'playing' && shotFired,
       endsAt: phase === 'over' ? null : endsAt,
       lastShot: lastShotOf(state),
       winner,

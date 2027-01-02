@@ -37,6 +37,6 @@ test('the art of a game loads only when it is opened', async ({ openPlayers }) =
 
   // Before the first shot, so a deploy during the match cannot take them away.
   for (const page of [alice, bob]) await page.getByRole('button', { name: 'Ready' }).click();
-  await expect(alice.getByText(/turn\./)).toBeVisible();
+  await expect(alice.locator('.turn-sign').getByText(/turn\./)).toBeVisible();
   await expect.poll(art).toEqual([...PICTURES, ...ships, 'hit', 'miss', 'sunk'].sort());
 });

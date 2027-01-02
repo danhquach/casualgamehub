@@ -14,19 +14,24 @@ async function cellNames(cells: Locator): Promise<string[]> {
 }
 
 /** The first player makes a room and starts, the others join. From the third on, they watch. */
-async function start([host, ...guests]: Page[]) {
+async function start([host, ...guests]: Page[], mode = 'Classic') {
   await host!.goto('./');
   await createRoom(host!);
   for (const [i, guest] of guests.entries()) {
     await guest.goto(host!.url());
     if (i > 0) await guest.getByLabel('Only watch').check();
   }
+  if (mode !== 'Classic') {
+    await host!.getByLabel('Mode').selectOption(mode);
+    await expect(guests[0]!.getByText(`Mode: ${mode}`)).toBeVisible();
+  }
   await button(host!, 'Start').click();
+  for (const page of [host!, ...guests]) await expect(page.getByText(`Mode: ${mode}`)).toBeVisible();
 }
 
 /** The one of these two who has the first turn, once both are ready. */
 async function firstToShoot(one: Page, other: Page): Promise<Page> {
-  await expect(one.getByText(/turn\./)).toBeVisible();
+  await expect(one.locator('.turn-sign').getByText(/turn\./)).toBeVisible();
   return (await myTurn(one).isVisible()) ? one : other;
 }
 
@@ -111,6 +116,70 @@ test('a full match, with a reload and a new name on the way', async ({ openPlaye
   await expect(carol.getByRole('listitem').filter({ hasText: /^\w+ sunk$/ })).toHaveCount(5);
   // Now everyone sees where Alice's ships were.
   await expect(ships(grid(bob, /'s ships/))).toHaveCount(17);
+});
+
+test('in Salvo, a turn has a shot for each ship, and everyone sees how many are left', async ({
+  openPlayers,
+}) => {
+  const pages = await openPlayers(3);
+  const [alice, bob, carol] = pages;
+  await start(pages, 'Salvo');
+  for (const page of [alice, bob]) await button(page, 'Ready').click();
+  const first = await firstToShoot(alice, bob);
+  const second = first === alice ? bob : alice;
+  await expect(first.getByText('Your turn. Choose a cell to shoot at. 5 shots left.')).toBeVisible();
+  await first.getByText('How to play').click();
+  const help = first.locator('.sea-battle details').getByRole('listitem');
+  await expect(help).toHaveText([
+    /^Salvo \(this match\): In each turn, you have one shot for every ship/,
+    /^Classic: One shot each turn/,
+    /^Streak: After every hit you shoot again/,
+  ]);
+
+  const sloop = await cellNames(grid(second, 'Your ships').getByRole('button', { name: /Sloop/ }));
+  const water = await cellNames(grid(second, 'Your ships').getByRole('button', { name: /^[A-J]\d+$/ }));
+  const cells = [...sloop, ...water.slice(0, 3)];
+  for (const [i, cell] of cells.entries()) {
+    await grid(first, /'s ships/).getByRole('button', { name: cell, exact: true }).click();
+    await expect(first.getByText(`You shot at ${cell} and`)).toBeVisible();
+    const left = 4 - i;
+    if (left === 0) break;
+    for (const page of pages) {
+      await expect(page.getByText(`${left} ${left === 1 ? 'shot' : 'shots'} left.`)).toBeVisible();
+    }
+    if (left === 2) {
+      await first.reload();
+      await expect(first.getByText('2 shots left.')).toBeVisible();
+    }
+  }
+  // One ship less, one shot less.
+  await expect(second.getByText('Your turn. Choose a cell to shoot at. 4 shots left.')).toBeVisible();
+  await expect(carol.getByText(/'s turn\. 4 shots left\.$/)).toBeVisible();
+});
+
+test('in Streak, a hit gives another shot until a miss', async ({ openPlayers }) => {
+  const pages = await openPlayers(2);
+  await start(pages, 'Streak');
+  for (const page of pages) await button(page, 'Ready').click();
+  const first = await firstToShoot(pages[0], pages[1]);
+  const second = pages.find((page) => page !== first)!;
+  const sloop = await cellNames(grid(second, 'Your ships').getByRole('button', { name: /Sloop/ }));
+  const [water] = await cellNames(
+    grid(second, 'Your ships').getByRole('button', { name: /^[A-J]\d+$/ }),
+  );
+  const shoot = (page: Page, cell: string) =>
+    grid(page, /'s ships/).getByRole('button', { name: cell, exact: true }).click();
+  for (const [i, cell] of sloop.entries()) {
+    await shoot(first, cell);
+    await expect(first.getByText(`You shot at ${cell} and ${i ? 'sank the Sloop' : 'hit'}.`)).toBeVisible();
+    await expect(first.getByText('Your turn. You hit, so shoot again.')).toBeVisible();
+    await expect(second.getByText(/ hit and shoots again\.$/)).toBeVisible();
+    await expectAim(first, 'enemy');
+    await expectAim(second, 'home');
+  }
+  await shoot(first, water!);
+  await expect(second.getByText('Your turn. Choose a cell to shoot at.')).toBeVisible();
+  await expectAim(first, 'home');
 });
 
 test('ships are placed and shots fired with only a keyboard', async ({ openPlayers }) => {

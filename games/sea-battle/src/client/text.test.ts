@@ -16,9 +16,12 @@ const board = (change: Partial<Board> = {}): Board => ({
 });
 
 const view = (change: Partial<View> = {}): View => ({
+  mode: 'classic',
   phase: 'playing',
   boards: { [ANN]: board(), [BEN]: board() },
   turn: ANN,
+  shotsLeft: 1,
+  again: false,
   endsAt: 0,
   lastShot: null,
   winner: null,
@@ -44,6 +47,19 @@ test('who has to do something', () => {
   );
   expect(statusText(view(), ANN, nameOf)).toContain('Your turn.');
   expect(statusText(view(), BEN, nameOf)).toBe("Ann's turn.");
+});
+
+test('how many shots a turn still has', () => {
+  const text = (change: Partial<View>, seat: SeatId | null) => statusText(view(change), seat, nameOf);
+  expect(text({}, ANN)).toBe('Your turn. Choose a cell to shoot at.');
+  const salvo = { mode: 'salvo', shotsLeft: 5 } as const;
+  expect(text(salvo, ANN)).toBe('Your turn. Choose a cell to shoot at. 5 shots left.');
+  expect(text(salvo, BEN)).toBe("Ann's turn. 5 shots left.");
+  expect(text({ ...salvo, shotsLeft: 1, again: true }, null)).toBe("Ann's turn. 1 shot left.");
+  const streak = { mode: 'streak', again: true } as const;
+  expect(text({ ...streak, again: false }, BEN)).toBe("Ann's turn.");
+  expect(text(streak, ANN)).toBe('Your turn. You hit, so shoot again.');
+  expect(text(streak, BEN)).toBe('Ann hit and shoots again.');
 });
 
 test('how the match ended', () => {
