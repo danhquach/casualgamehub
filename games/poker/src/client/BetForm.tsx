@@ -1,22 +1,40 @@
 import { useState } from 'react';
-import type { PlayerView, View } from '../view.ts';
-import { amountOf, chipsText, presetsOf } from './text.ts';
+import type { Options, PlayerView, View } from '../view.ts';
+import { amountOf, callOf, chipsText, presetsOf } from './text.ts';
 
 interface Props {
+  /** A new one for every turn, and null between them. */
+  turnId: string | null;
   view: View;
   me: PlayerView;
+  /** Null while the player cannot raise. The form stays, so that nothing moves. */
+  range: Options['raise'];
   active: boolean;
-  onBet: (to: number) => void;
+  /** `form` is where it came from. */
+  onBet: (to: number, form: HTMLFormElement) => void;
 }
 
-/** Where a player chooses how much to bet. Only for who can raise, and new for every turn. */
-export function BetForm({ view, me, active, onBet }: Props) {
-  const { call, raise } = view.options!;
-  const { min, max } = raise!;
+const NOTHING = { min: 0, max: 0 };
+
+/** Where a player chooses how much to bet. The buttons stay, so they keep the focus. */
+export function BetForm({ turnId, view, me, range, active, onBet }: Props) {
+  const { min, max } = range ?? NOTHING;
   // Kept as it was typed, also while it is not a number that is allowed.
-  const [text, setText] = useState(String(min));
-  const amount = amountOf(text, { min, max });
-  const verb = me.bet + call > 0 ? 'Raise to' : 'Bet';
+  const [text, setText] = useState(range ? String(min) : '');
+  const [textFor, setTextFor] = useState(turnId);
+  if (textFor !== turnId) {
+    setTextFor(turnId);
+    setText(range ? String(min) : '');
+  }
+  const amount = range && amountOf(text, range);
+  const canPick = active && range !== null;
+  const canBet = active && amount !== null;
+  const raising = me.bet + callOf(view, me) > 0;
+  const buttonText = () => {
+    if (!range) return raising ? 'Raise' : 'Bet';
+    if (amount === null) return `From ${chipsText(min)} to ${chipsText(max)}`;
+    return `${amount === max ? 'All in:' : raising ? 'Raise to' : 'Bet'} ${chipsText(amount)}`;
+  };
   return (
     <form
       className="poker-bet"
@@ -24,19 +42,26 @@ export function BetForm({ view, me, active, onBet }: Props) {
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (active && amount !== null) onBet(amount);
+        if (canBet) onBet(amount, event.currentTarget);
       }}
     >
       <div className="poker-presets">
-        {presetsOf(view, me).map(({ label, to }) => (
-          <button key={label} type="button" onClick={() => setText(String(to))}>
+        {presetsOf(view, me, { min, max }).map(({ label, to }) => (
+          <button
+            key={label}
+            type="button"
+            aria-disabled={!canPick}
+            onClick={() => canPick && setText(String(to))}
+          >
             {label}
           </button>
         ))}
       </div>
       <input
+        key={`slider ${turnId}`}
         type="range"
         aria-label="Amount, slider"
+        disabled={!range}
         min={min}
         max={max}
         value={amount ?? min}
@@ -45,18 +70,18 @@ export function BetForm({ view, me, active, onBet }: Props) {
       />
       <div className="poker-amount">
         <input
-          aria-label={`Amount, from ${chipsText(min)} to ${chipsText(max)}`}
-          aria-invalid={amount === null}
+          key={turnId}
+          aria-label={range ? `Amount, from ${chipsText(min)} to ${chipsText(max)}` : 'Amount'}
+          aria-invalid={range !== null && amount === null}
+          disabled={!range}
           inputMode="numeric"
           autoComplete="off"
           maxLength={12}
           value={text}
           onChange={({ target }) => setText(target.value)}
         />
-        <button type="submit" className="main" aria-disabled={!active || amount === null}>
-          {amount === null
-            ? `From ${chipsText(min)} to ${chipsText(max)}`
-            : `${amount === max ? 'All in:' : verb} ${chipsText(amount)}`}
+        <button type="submit" className="main" aria-disabled={!canBet}>
+          {buttonText()}
         </button>
       </div>
     </form>

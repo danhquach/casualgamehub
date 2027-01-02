@@ -1,6 +1,6 @@
 import type { SeatId } from '@hub/game-sdk';
-import { rankOf, suitOf } from '../cards.ts';
-import type { PlayerView, Pot, View } from '../view.ts';
+import { rankOf, suitOf, type Category } from '../cards.ts';
+import type { Move, Options, PlayerView, Pot, View } from '../view.ts';
 
 const RANKS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 'jack', 'queen', 'king', 'ace'];
 const SUITS = [
@@ -50,28 +50,62 @@ export function didText({ folded, did, bet, stack }: PlayerView): string {
 }
 
 type NameOf = (seat: string) => string;
+type Range = NonNullable<Options['raise']>;
 
-/** Who won the hand. */
-function resultText({ pots, players }: View, me: PlayerView | null, nameOf: NameOf): string {
-  // If all others folded, it does not matter what the winner had.
-  const compared = players.filter(({ folded }) => !folded).length > 1;
+const HANDS: Readonly<Record<Category, string>> = {
+  'High card': 'a high card',
+  Pair: 'a pair',
+  'Two pair': 'two pair',
+  'Three of a kind': 'three of a kind',
+  Straight: 'a straight',
+  Flush: 'a flush',
+  'Full house': 'a full house',
+  'Four of a kind': 'four of a kind',
+  'Straight flush': 'a straight flush',
+};
+
+/** Such as " with a flush", for who won this pot. Empty if all others folded. */
+export function handText({ players }: Pick<View, 'players'>, { seats }: Pot): string {
+  const winner = players.find(({ seat }) => seat === seats[0]);
+  return winner?.showdown === 'shown' && winner.category ? ` with ${HANDS[winner.category]}` : '';
+}
+
+/** Whether hands were compared at the end of this one. */
+export const wasShowdown = ({ players }: View) => players.some(({ showdown }) => showdown !== null);
+
+/** Whether the match ended with a comparison of hands, and not because someone left after one. */
+export function endedByCards(view: View): boolean {
+  const { phase, players, pots, last } = view;
+  if (phase !== 'over' || !wasShowdown(view)) return false;
+  const find = (seat?: SeatId) => players.find((player) => player.seat === seat);
+  // Who leaves during the hand folds.
+  if (last?.did === 'left' && !find(last.seat)?.folded) return false;
+  return pots[0]?.seats.some((seat) => find(seat)?.place === 1) ?? false;
+}
+
+/** Who won the hand, and with what. */
+export function resultText(view: View, me: PlayerView | null, nameOf: NameOf): string {
+  const { pots } = view;
   // Someone who wins several pots is only named once.
   const won = new Map<string, Pot>();
   for (const { amount, seats } of pots) {
     const key = seats.join();
     won.set(key, { seats, amount: amount + (won.get(key)?.amount ?? 0) });
   }
-  return [...won.values()]
-    .map(({ amount, seats }) => {
-      const category = players.find(({ seat }) => seat === seats[0])!.category;
-      const mine = seats[0] === me?.seat;
-      const names = seats.map((seat) => (seat === me?.seat ? 'you' : nameOf(seat)));
-      const who = mine ? ['You', ...names.slice(1)] : names;
-      const verb = seats.length > 1 ? 'share' : mine ? 'win' : 'wins';
-      const how = compared && category ? `: ${category.toLowerCase()}` : '';
-      return `${new Intl.ListFormat('en').format(who)} ${verb} ${chipsText(amount)}${how}.`;
-    })
-    .join(' ');
+  const texts = [...won.values()].map(({ amount, seats }) => {
+    const names = seats.map((seat) => (seat === me?.seat ? 'you' : nameOf(seat)));
+    const who = seats[0] === me?.seat ? ['You', ...names.slice(1)] : names;
+    const verb = seats.length > 1 ? 'shared' : 'won';
+    const how = handText(view, { amount, seats });
+    return `${new Intl.ListFormat('en').format(who)} ${verb} ${chipsText(amount)}${how}.`;
+  });
+  return [...texts, !wasShowdown(view) && 'Everyone else folded.'].filter(Boolean).join(' ');
+}
+
+/** What is said about the cards of who did not have to show them. */
+export function beatenText({ seat, showdown }: PlayerView, mySeat: SeatId | null): string {
+  if (showdown !== 'beaten') return '';
+  return seat === mySeat ? 'Beaten, cards not shown to others' : 'Beaten, cards not shown';
 }
 
 /** What a player won in this hand, for their place at the table. */
@@ -119,17 +153,33 @@ export function statusText(view: View, me: PlayerView | null, nameOf: NameOf): s
   return call ? `Your turn. It takes ${chipsText(call)} to call.` : 'Your turn. You can check.';
 }
 
+/** What it takes this player to call, also while others have the turn. */
+export function callOf({ turn, players, street, blinds }: View, me: PlayerView): number {
+  if (turn === null || me.folded) return 0;
+  // Also if the big blind has fewer chips than that.
+  const highest = Math.max(street === 'preflop' ? blinds.big : 0, ...players.map(({ bet }) => bet));
+  return Math.min(highest - me.bet, me.stack);
+}
+
+/** What to ask before a move that is often a mistake. Null for all others. */
+export function questionOf(move: Move, { call, raise }: Options, { stack }: PlayerView) {
+  if (move.type === 'fold' && call === 0) {
+    return { text: 'You can check for free. Fold anyway?', yes: 'Yes, fold' };
+  }
+  const allIn = move.type === 'raise' ? move.to === raise?.max : move.type === 'call' && call === stack;
+  return allIn ? { text: `Go all in with ${chipsText(stack)}?`, yes: 'Yes, go all in' } : null;
+}
+
 /** Amounts that are often bet. All of them are allowed. */
-export function presetsOf(view: View, me: PlayerView) {
-  const { call, raise } = view.options!;
-  const { min, max } = raise!;
+export function presetsOf(view: View, me: PlayerView, { min, max }: Range) {
+  const call = callOf(view, me);
   // A bet of the pot counts the chips it takes to call first.
   const share = (part: number) => {
     const to = me.bet + call + Math.floor((potOf(view) + call) * part);
     return Math.min(max, Math.max(min, to));
   };
   return [
-    { label: 'Smallest', to: min },
+    { label: 'Min', to: min },
     { label: '½ pot', to: share(1 / 2) },
     { label: 'Pot', to: share(1) },
     { label: 'All in', to: max },

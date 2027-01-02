@@ -39,6 +39,25 @@ async function onTurn(pages: Page[]): Promise<Page> {
   return found!;
 }
 
+/** Goes all in, which has to be confirmed. */
+async function allIn(page: Page) {
+  // Who has too few chips to raise can only call.
+  if (await amount(page).isEnabled()) {
+    await button(page, 'All in').click();
+    await button(page, /^All in: /).click();
+  } else await button(page, /^Call /).click();
+  // Nor is it asked when it takes only some of the chips.
+  const yes = button(page, 'Yes, go all in');
+  if (await yes.isVisible()) await yes.click();
+  await expect(page.getByText('Your turn.')).toHaveCount(0);
+}
+
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+type Box = NonNullable<Awaited<ReturnType<Locator['boundingBox']>>>;
+const boxesOf = async (all: Locator) =>
+  Promise.all((await all.all()).map(async (each) => (await each.boundingBox())!));
+
 test('three players: a timeout, a reload, and a hand with a side pot', async ({ openPlayers }) => {
   test.setTimeout(90_000);
   const pages = await openPlayers(3);
@@ -61,7 +80,7 @@ test('three players: a timeout, a reload, and a hand with a side pot', async ({ 
   await expect(tiles(slow).filter({ hasText: 'Folded' })).toHaveCount(1, { timeout: 25_000 });
   await button(await onTurn(pages.filter((page) => page !== slow)), 'Fold').click();
   // The half of the big blind that nobody called goes back.
-  await expect(slow.getByText(/ wins 20\.$/)).toBeVisible();
+  await expect(slow.getByText(/ won 20\. Everyone else folded\.$/)).toBeVisible();
   await expect(slow.locator('.poker-seat.won')).toContainText('Won 20');
 
   // Now all three have a different number of chips.
@@ -78,20 +97,14 @@ test('three players: a timeout, a reload, and a hand with a side pot', async ({ 
 
   // Whoever wins both pots wins the match at once.
   const toResult = await timeToResult(pages[0]);
-  await button(first, 'All in').click();
-  await button(first, /^All in: /).click();
-  for (let i = 0; i < 2; i++) {
-    const next = await onTurn(pages.filter((page) => page !== first));
-    const raise = button(next, 'All in');
-    if (await raise.isVisible()) {
-      await raise.click();
-      await button(next, /^All in: /).click();
-    } else await button(next, /^Call /).click();
-    await expect(next.getByText('Your turn.')).toHaveCount(0);
-  }
+  await allIn(first);
+  for (let i = 0; i < 2; i++) await allIn(await onTurn(pages.filter((page) => page !== first)));
   for (const page of pages) {
-    const pots = page.getByRole('list', { name: 'Pots' }).getByRole('listitem');
-    await expect(pots).toHaveText([/^Main pot: 5,970, won by /, /^Side pot: 20, won by /]);
+    const pots = page.locator('.poker-pots > li');
+    await expect(pots).toHaveText([
+      /^Main pot: 5,970, won by .+ with /,
+      /^Side pot: 20, won by .+ with /,
+    ]);
     await expect(board(page)).toHaveCount(5);
     // Everyone was all in, so everyone shows.
     await expect(page.getByRole('img', { name: 'Two hidden cards' })).toHaveCount(0);
@@ -182,7 +195,9 @@ test('an amount that is not allowed cannot be bet', async ({ openPlayers }) => {
     .evaluate((card: HTMLElement) => card.style.getPropertyValue('--order'));
   expect(Number(order)).toBe(0);
   expect(await moved(other)).toBe(2);
-  await button(await onTurn(pages), 'Fold').click();
+  const last = await onTurn(pages);
+  await button(last, 'Fold').click();
+  await button(last, 'Yes, fold').click();
   await expect(other.locator('.poker-seat.won')).toContainText('Won 100');
   await expect.poll(() => moved(other)).toBe(3);
   expect(await moved(page)).toBe(0);
@@ -204,6 +219,9 @@ test('eight players on small phones', async ({ openPlayers }) => {
   await page.locator('body').evaluate((body) => {
     body.style.fontFamily = 'Verdana, "DejaVu Sans"';
   });
+  // And these are the widest cards.
+  const mine = page.getByRole('list', { name: 'Your cards' }).getByRole('img');
+  await mine.evaluateAll((all) => all.forEach((card) => (card.textContent = '10♦')));
   for (const width of PHONE_WIDTHS) {
     await page.setViewportSize({ width, height: 568 });
     const total = await page.locator('html').evaluate((html) => html.scrollWidth);
@@ -223,6 +241,7 @@ test('eight players on small phones', async ({ openPlayers }) => {
   }
   await button(page, 'All in').tap();
   await button(page, /^All in: /).tap();
+  await button(page, 'Yes, go all in').tap();
   await expect(tiles(page).filter({ hasText: 'Bet 2,000, All in' })).toHaveCount(1);
   await button(await onTurn(pages.filter((each) => each !== page)), 'Fold').tap();
   await expect(tiles(page).filter({ hasText: 'Folded' })).toHaveCount(1);
@@ -233,3 +252,197 @@ async function controls(page: Page): Promise<Locator[]> {
   await expect(all).toHaveCount(2 + 4 + 3 + 2);
   return all.all();
 }
+
+test('a showdown says who won with what, and who does not show', async ({ openPlayers }) => {
+  test.setTimeout(150_000);
+  const pages = await openPlayers(4);
+  await start(pages);
+  const [page] = pages;
+  const beaten = page.getByText(/^Beaten, cards not shown/);
+  // Nobody bets. Only when every hand is better than the one before, all are shown.
+  for (let hand = 1; ; hand++) {
+    await expect(page.getByText(`Hand ${hand}.`)).toBeVisible({ timeout: 15_000 });
+    const over = page.getByText('Next hand in');
+    while (!(await over.isVisible())) {
+      const next = await onTurnOrOver(pages, over);
+      if (!next) break;
+      await button(next, /^(Check|Call [\d,]+)$/).click();
+      await expect(next.getByText('Your turn.')).toHaveCount(0);
+    }
+    if ((await beaten.count()) > 0) break;
+    expect(hand).toBeLessThan(8);
+  }
+  await expect(page.getByText(/ (won|shared) 80 with .+\.$/i).first()).toBeVisible();
+  for (const each of pages) {
+    for (const tile of await tiles(each).all()) {
+      const shown = (await tile.getByRole('list', { name: /^Cards of / }).count()) === 1;
+      const hidden = (await tile.getByText(/^Beaten, cards not shown/).count()) === 1;
+      // The own beaten hand can be seen, but only by its player.
+      if (await tile.getByText(/\(you\)/).isVisible()) expect(shown).toBe(true);
+      else expect(shown).toBe(!hidden);
+      if (shown) await expect(tile).toContainText(HAND);
+      else await expect(tile).not.toContainText(HAND);
+    }
+    // Five cards, unless the pot is shared.
+    const marked = each.getByRole('img', { name: /, in the winning hand$/ });
+    expect(await marked.count()).toBeGreaterThanOrEqual(5);
+    await expect(each.locator('.poker-card.best')).toHaveCount(await marked.count());
+  }
+});
+
+const HAND = /High card|Pair|Two pair|Three of a kind|Straight|Flush|Full house|Four of a kind/;
+
+/** The page whose turn it is, or null when the hand ends first. */
+async function onTurnOrOver(pages: Page[], over: Locator): Promise<Page | null> {
+  let found: Page | null = null;
+  await expect(async () => {
+    found = null;
+    for (const page of pages) if (await page.getByText('Your turn.').isVisible()) found = page;
+    expect(found !== null || (await over.isVisible())).toBe(true);
+  }).toPass();
+  return found;
+}
+
+for (const [width, height] of [
+  [1280, 800],
+  [390, 844],
+] as const) {
+  test(`the result covers no cards at ${width} by ${height}`, async ({ openPlayers }) => {
+    test.setTimeout(90_000);
+    const pages = await openPlayers(2, { viewport: { width, height } });
+    await start(pages);
+    const result = pages[0].locator('.ending-card');
+    let first!: Page;
+    // Until the hands are not the same.
+    for (let hand = 1; hand < 6; hand++) {
+      await expect(pages[0].getByText(`Hand ${hand}.`)).toBeVisible({ timeout: 15_000 });
+      first = await onTurn(pages);
+      await allIn(first);
+      await first.locator('.poker summary').focus();
+      await allIn(pages.find((page) => page !== first)!);
+      await expect(pages[0].getByText(/ (won|shared) /).first()).toBeVisible();
+      if (!(await pages[0].getByText(/ shared /).isVisible())) break;
+    }
+    // Who was on the board gets to what is next, which comes before the board.
+    await expect(first.getByRole('group', { name: 'What is next' })).toBeFocused({
+      timeout: 10_000,
+    });
+    for (const page of pages) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(page.locator('.ending ~ .board')).toHaveCount(1);
+      const ending = page.locator('.ending-card');
+      await expect(ending).toBeVisible({ timeout: 10_000 });
+      await expect(ending).toContainText(/ won 4,000 with (a |two |three |four )/i);
+      const [card] = await boxesOf(ending);
+      const cards = await boxesOf(page.locator('.poker-card'));
+      // Five on the table, and two of each player.
+      expect(cards).toHaveLength(9);
+      for (const box of cards) expect(overlaps(box, card!)).toBe(false);
+      for (const each of await page.locator('.poker-table .poker-card').all()) {
+        await expect(each).toBeInViewport({ ratio: 1 });
+      }
+    }
+    // Nothing is too wide on a small phone, also with four tens.
+    await pages[0].setViewportSize({ width: 320, height: 568 });
+    const sizes = await pages[0].locator('html').evaluate((html) => {
+      document.body.style.fontFamily = 'Verdana, "DejaVu Sans"';
+      for (const card of html.querySelectorAll('.poker-card [role=img]')) card.textContent = '10♦';
+      const table = html.querySelector('.poker-table')!;
+      return [html.scrollWidth - 320, table.scrollWidth - table.clientWidth];
+    });
+    for (const size of sizes) expect(size).toBeLessThanOrEqual(0);
+    await button(pages[0], 'Close').press('Enter');
+    await expect(result).toHaveCount(0);
+    await expect(pages[0].getByRole('heading', { name: /won[.!]$/ })).toBeFocused();
+  });
+}
+
+test('the buttons are large, apart, and stay where they are', async ({ openPlayers }) => {
+  const pages = await openPlayers(2);
+  await start(pages);
+  const buttons = (page: Page) => page.locator('.poker-actions button');
+  const first = await onTurn(pages);
+  const second = pages.find((page) => page !== first)!;
+  const places = [];
+  for (const width of [1280, 390, 320]) {
+    for (const page of pages) {
+      await page.setViewportSize({ width, height: 800 });
+      const boxes = await boxesOf(buttons(page));
+      expect(boxes).toHaveLength(4 + 1 + 2);
+      for (const [i, box] of boxes.entries()) {
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        // With 8 more pixels around it, or nearly, as there are fractions.
+        const { x, y, width, height } = box;
+        const around = { x: x - 7.9, y: y - 7.9, width: width + 15.8, height: height + 15.8 };
+        for (const other of boxes.slice(i + 1)) expect(overlaps(around, other)).toBe(false);
+      }
+    }
+  }
+  for (const page of pages) places.push(await boxesOf(buttons(page)));
+
+  // Taps at the moment the turn begins were meant for something else.
+  const tapped = second.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector('.poker-actions.turn')) return;
+          observer.disconnect();
+          const all = document.querySelectorAll<HTMLElement>('.poker-moves button');
+          for (const each of all) each.click();
+          resolve(all.length);
+        });
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+      }),
+  );
+  await button(first, 'Call 10').click();
+  expect(await tapped).toBe(2);
+  await expect(button(second, 'Check')).toHaveAttribute('aria-disabled', 'false');
+  await expect(second.getByText('Your turn. You can check.')).toBeVisible();
+  await expect(second.getByRole('alertdialog')).toHaveCount(0);
+
+  for (const [i, page] of pages.entries()) {
+    expect(await boxesOf(buttons(page))).toEqual(places[i]);
+  }
+});
+
+test('a fold that is free has to be confirmed, also by keyboard', async ({ openPlayers }) => {
+  const pages = await openPlayers(2);
+  await start(pages);
+  const first = await onTurn(pages);
+  await button(first, 'Call 10').click();
+  const page = await onTurn(pages.filter((each) => each !== first));
+  const fold = button(page, 'Fold');
+  const question = page.getByRole('alertdialog', { name: 'You can check for free. Fold anyway?' });
+  const secondsLeft = async () => {
+    const text = await page.locator('.poker-time').textContent();
+    const [, minutes, seconds] = text!.match(/(\d+):(\d+)/)!;
+    return Number(minutes) * 60 + Number(seconds);
+  };
+  await expect(fold).toHaveAttribute('aria-disabled', 'false');
+  const before = await secondsLeft();
+  await fold.press('Enter');
+  await expect(question).toBeFocused();
+  // A key that is pressed twice does nothing.
+  await page.keyboard.press('Enter');
+  await expect(question).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(question).toHaveCount(0);
+  await expect(fold).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await button(page, 'Go back').press('Enter');
+  await expect(fold).toBeFocused();
+  await page.waitForTimeout(1100);
+  await page.keyboard.press('Enter');
+  await expect(question).toBeFocused();
+  // The time goes on.
+  expect(await secondsLeft()).toBeLessThan(before);
+  const yes = button(page, 'Yes, fold');
+  await expect(yes).toHaveAttribute('aria-disabled', 'false');
+  await yes.press('Enter');
+  await expect(question).toHaveCount(0);
+  await expect(first.getByText('You won 40. Everyone else folded.')).toBeVisible();
+  // Nobody sees what either of them had.
+  await expect(first.getByRole('list', { name: /^Cards of / })).toHaveCount(1);
+});

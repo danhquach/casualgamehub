@@ -29,20 +29,25 @@ export function Cards({
   cards,
   label,
   order,
+  best,
 }: {
   cards: readonly number[];
   label: string;
   order: Order;
+  /** The five cards of the hand that won. Those of them that are here stand out. */
+  best?: readonly number[] | null;
 }) {
   return (
     <ul className="poker-cards" role="list" aria-label={label}>
       {cards.map((card, i) => {
         const { rank, sign, name } = cardText(card);
         const red = suitOf(card) === 1 || suitOf(card) === 2;
+        const wins = best?.includes(card);
+        const look = [red && 'red', best && (wins ? 'best' : 'rest')].filter(Boolean).join(' ');
         return (
           <li key={card}>
-            <Card look={red ? 'red' : ''} order={order(i)}>
-              <span role="img" aria-label={name}>
+            <Card look={look} order={order(i)}>
+              <span role="img" aria-label={wins ? `${name}, in the winning hand` : name}>
                 {rank}
                 {sign}
               </span>

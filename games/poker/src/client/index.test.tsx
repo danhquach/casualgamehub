@@ -15,6 +15,8 @@ const player = (number: number, change: Partial<PlayerView> = {}): PlayerView =>
   did: 'call',
   cards: null,
   category: null,
+  showdown: null,
+  best: null,
   ...change,
 });
 const players = [player(1, { cards: [50, 51] }), player(2), player(3, { place: 3, folded: true })];
@@ -47,6 +49,7 @@ const render = (mySeat: SeatId | null, change: Partial<View> = {}, now = 0) =>
       send={() => Promise.resolve({ ok: true })}
       now={() => now}
       holdResult={() => {}}
+      setResultLook={() => {}}
     />,
   );
 
@@ -58,19 +61,22 @@ test('names are shown as text', () => {
 
 test('only the player whose turn it is can bet', () => {
   const mine = render(seat(1));
-  expect(mine).toContain('type="range"');
+  expect(mine).toContain('Amount, from 40 to 1,000');
   expect(mine).toContain('Raise to 40');
   expect(mine).toContain('Call 10');
-  const other = render(seat(2), { options: null });
-  expect(other).not.toContain('type="range"');
-  expect(other.match(/aria-disabled="true"/g)).toHaveLength(2);
+  // The same buttons, so that nothing moves when the turn changes.
+  const other = render(seat(2));
+  expect(other).not.toContain('Amount, from');
+  expect(other.match(/<button/g)).toHaveLength(mine.match(/<button/g)!.length);
+  expect(other.match(/aria-disabled="true"/g)).toHaveLength(7);
+  expect(other.match(/ disabled=""/g)).toHaveLength(2);
   // Not for spectators and who is out.
   for (const id of [seat(3), null]) expect(render(id, { options: null })).not.toContain('<button');
 });
 
 test('no bet if the player can only call', () => {
   const html = render(seat(1), { options: { call: 10, raise: null } });
-  expect(html).not.toContain('type="range"');
+  expect(html).not.toContain('Amount, from');
   expect(html).toContain('Call 10');
 });
 
@@ -91,6 +97,36 @@ test('says whose pots they are, and when the next hand begins', () => {
   const result = render(null, { pots, phase: 'result', turn: null, options: null });
   expect(result).toContain('Side pot: 20, won by &lt;b&gt;seat-2');
   expect(result).toContain('Next hand in: 0:01');
+});
+
+test('the cards that won stand out, with words too, and hidden ones say why', () => {
+  const board = [50, 22, 27, 32, 37];
+  const shown = { showdown: 'shown', category: 'Three of a kind' } as const;
+  const compared = [
+    player(1, { ...shown, cards: [48, 49], best: [50, 32, 37, 48, 49] }),
+    player(2, { ...shown, category: 'Pair', cards: [44, 45], best: [50, 32, 37, 44, 45] }),
+    player(3, { showdown: 'beaten' }),
+  ];
+  const after = { board, phase: 'result', turn: null, options: null } as const;
+  const main = { amount: 60, seats: [seat(1)] };
+  const html = render(null, { ...after, players: compared, pots: [main] });
+  expect(html.match(/poker-card [a-z ]*best/g)).toHaveLength(3 + 2 + 2);
+  expect(html).toContain('aria-label="ace of hearts, in the winning hand"');
+  expect(html).toContain('aria-label="7 of hearts"');
+  expect(html).toContain('Beaten, cards not shown');
+  expect(html).toContain('won 60 with three of a kind.');
+  // Another hand that won a side pot has its own five cards.
+  const two = render(null, {
+    ...after,
+    players: compared,
+    pots: [main, { amount: 20, seats: [seat(2)] }],
+  });
+  expect(two.match(/aria-label="The winning hand"/g)).toHaveLength(1);
+  expect(two).toMatch(/Side pot: 20, won by [^<]* with a pair/);
+});
+
+test('the help says who shows their cards', () => {
+  expect(render(null)).toContain('A beaten hand stays hidden.');
 });
 
 test('the dealer button can be at the place of someone who is out', () => {

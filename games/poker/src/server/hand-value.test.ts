@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { CARD_COUNT, CATEGORIES } from '../cards';
-import { categoryOf, handValue } from './hand-value';
+import { bestFive, categoryOf, handValue } from './hand-value';
 
 /** For example "As Td 2c". */
 const cards = (text: string) =>
@@ -117,4 +117,14 @@ test('hands that differ only in cards that do not count are an exact tie', () =>
     ['Ac Kc Qc 9c 8c 3c 2d', 'Ac Kc Qc 9c 8c 7c 2d'],
   ];
   for (const [one, other] of same) expect(value(one!)).toBe(value(other!));
+});
+
+test.each([
+  ['the pair and the highest others', 'As 9d 4c 7h 2d Ac Kd', 'As 9d 7h Ac Kd'],
+  ['the flush and not the pair', '2h 5h 9h Kh Kc Ks 7h', '2h 5h 9h Kh 7h'],
+  ['an ace below the 2', 'Ac 2d 3h 4s 5c Kd Kh', 'Ac 2d 3h 4s 5c'],
+  ['the first ones of equal cards', 'Ts Js Qd Kh Ac Ad 2c', 'Ts Js Qd Kh Ac'],
+])('the best five are %s', (_, all, best) => {
+  expect(bestFive(cards(all))).toEqual(cards(best));
+  expect(value(best)).toBe(value(all));
 });

@@ -1,10 +1,12 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import type { ResultLook } from '@hub/game-sdk';
 import { play, stop, type Tune } from './sound';
 
 interface Props {
   ending: Tune;
   /** What the heading says, which is read aloud. Here it is only for the eye. */
   result: string;
+  look: ResultLook;
   /** Whether the focus was on the board when the match ended. */
   boardHadFocus: RefObject<boolean>;
   /** Shows the final board. */
@@ -16,8 +18,8 @@ interface Props {
 const PICTURE: Record<Tune, string> = { won: '🏆', lost: '😔', over: '🏁' };
 const CONFETTI = 36;
 
-/** Covers the board when a match has just ended. */
-export function Ending({ ending, result, boardHadFocus, onClose, children }: Props) {
+/** Covers the board when a match has just ended, or is above it if the game wants that. */
+export function Ending({ ending, result, look, boardHadFocus, onClose, children }: Props) {
   const card = useRef<HTMLDivElement>(null);
   useEffect(() => {
     void play(ending);
@@ -27,10 +29,11 @@ export function Ending({ ending, result, boardHadFocus, onClose, children }: Pro
     // The board loses the focus. Not to the heading, which is read aloud anyway.
     const { activeElement } = document;
     const lost = activeElement === document.body || activeElement?.closest('[inert]');
-    if (boardHadFocus.current && lost) card.current!.focus({ preventScroll: true });
-  }, [boardHadFocus]);
+    const moves = lost || (look.beside && activeElement?.closest('.board'));
+    if (boardHadFocus.current && moves) card.current!.focus({ preventScroll: true });
+  }, [boardHadFocus, look.beside]);
   return (
-    <div className={`ending ${ending}`}>
+    <div className={`ending ${ending} ${look.beside ? 'beside' : ''}`}>
       {ending === 'won' && (
         <div className="confetti" aria-hidden="true">
           {Array.from({ length: CONFETTI }, (_, i) => (
@@ -53,9 +56,10 @@ export function Ending({ ending, result, boardHadFocus, onClose, children }: Pro
         <p className="ending-result" aria-hidden="true">
           {result}
         </p>
+        {look.note && <p>{look.note}</p>}
         {children}
         <button type="button" onClick={onClose}>
-          See the board
+          {look.beside ? 'Close' : 'See the board'}
         </button>
       </div>
     </div>

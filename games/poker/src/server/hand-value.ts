@@ -48,6 +48,22 @@ export function handValue(cards: readonly number[]): number {
   return value(0, top(one, 5));
 }
 
+/** The five of these cards that make the hand. Of equal ones, those that come first. */
+export function bestFive(cards: readonly number[]): number[] {
+  let best: number[] = [];
+  let highest = -1;
+  const pick = (from: number, chosen: number[]) => {
+    if (chosen.length === 5) {
+      const value = handValue(chosen);
+      if (value > highest) [best, highest] = [chosen, value];
+      return;
+    }
+    for (let i = from; i < cards.length; i++) pick(i + 1, [...chosen, cards[i]!]);
+  };
+  pick(0, []);
+  return best;
+}
+
 export const categoryOf = (handValue: number): Category => CATEGORIES[handValue >> 20]!;
 
 const value = (category: number, ranks: number) => (category << 20) | ranks;

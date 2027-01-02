@@ -13,7 +13,7 @@ const player = (number: number, bet: number): PlayerView => ({
   folded: false,
   did: null,
   cards: null,
-  category: null,
+  category: null, showdown: null, best: null,
 });
 const view = (change: Partial<View>): View => ({
   phase: 'playing',

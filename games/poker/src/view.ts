@@ -61,6 +61,10 @@ export interface PlayerView {
   cards: readonly [number, number] | null;
   /** What they have with the cards on the table, if their own can be seen. */
   category: Category | null;
+  /** When hands were compared: whether theirs was shown, or stays hidden as it was beaten. */
+  showdown: 'shown' | 'beaten' | null;
+  /** The five cards that won them a pot, if hands were compared. */
+  best: number[] | null;
 }
 
 /** The last thing that happened at the table. */
