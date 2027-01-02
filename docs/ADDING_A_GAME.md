@@ -52,17 +52,17 @@ The picture is `src/client/art/picture.webp` of the game, 480 by 360 pixels, and
 ## 4. Write the screen
 
 - It gets new props all the time: names change, players go offline, a new view arrives while an action is on its way.
-- `@hub/game-sdk/ui` has `TimeLeft`, a countdown, and `useAct`, which sends actions and gives the reason when one is refused.
+- `@hub/game-sdk/ui` has `TurnSign`, which shows above the board whose turn it is and the time left, `TimeLeft`, only the countdown, and `useAct`, which sends actions and gives the reason when one is refused.
 - Use the colours and classes of the hub, so the game follows light and dark mode:
   - colours: `--card`, `--text`, `--muted`, `--line`, `--accent`, `--on-accent`, `--good`, `--bad`
   - classes: `row`, `field`, `main` (the most important button), `muted`
 - Start every selector of your own with the class of the game.
 - Art goes into `src/client/art` and is used in `style.css`, so it loads with the game. Say in [ART.md](ART.md) where it is from, and keep to its rules.
-- Never rely on colour or art alone. Say in words what happens, in an element with `aria-live="polite"`.
+- Never rely on colour or art alone. Say in words what happens, in a `TurnSign` or another element with `aria-live="polite"`.
 - Everything works by keyboard. Use `aria-disabled` for a button that is only off for a moment: `disabled` takes the focus away.
 - It fits a screen 320 pixels wide, and things to tap are at least 24 pixels.
 - `mySeat` is null for a spectator.
-- If the last move takes longer than a second to show, call `holdResult(true)` until it is over. The result waits for it.
+- If the last move takes longer than a second to show, call `holdResult(true)` until it is over. The result waits for it. `useLastMove` of `@hub/game-sdk/ui` does that for a fixed time.
 
 The hub shows the title, a large result over the board at the end, rematch and change game, and an error when the screen fails.
 

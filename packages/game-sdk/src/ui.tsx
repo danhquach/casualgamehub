@@ -1,5 +1,6 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useState, type ReactNode, type Ref } from 'react';
 import type { GameClientProps } from './client.ts';
+import './ui.css';
 
 /** Parts that most screens need. */
 
@@ -20,10 +21,65 @@ export function TimeLeft({ label = 'Time left', endsAt, now }: TimeLeftProps) {
   return <p role="timer">{label}: {timeText(endsAt - now())}</p>;
 }
 
+interface TurnSignProps extends Pick<GameClientProps<unknown, unknown>, 'now'> {
+  /** To give it the focus when the button that had it is gone. */
+  ref?: Ref<HTMLDivElement>;
+  /** Who has the turn, such as the avatar of a player. Only for the eye. */
+  icon?: ReactNode;
+  /** Behind the icon. */
+  color?: string;
+  /** Whether the viewer has to do something now. */
+  act: boolean;
+  /** Null if there is no deadline. */
+  endsAt: number | null;
+  timeLabel?: string;
+  /** What happens now, in words. Changes are read aloud. */
+  children: ReactNode;
+}
+
+/** Above the board: whose turn it is and the time left. Stands out when the viewer has to act. */
+export function TurnSign(props: TurnSignProps) {
+  const { ref, icon, color, act, endsAt, timeLabel, now, children } = props;
+  return (
+    <div className={`turn-sign ${act ? 'act' : ''}`} ref={ref} tabIndex={-1}>
+      {icon && (
+        <span className="turn-sign-icon" style={{ background: color }} aria-hidden>
+          {icon}
+        </span>
+      )}
+      <div aria-live="polite">{children}</div>
+      {endsAt !== null && <TimeLeft label={timeLabel} endsAt={endsAt} now={now} />}
+    </div>
+  );
+}
+
 /** For example "1:05". */
 export function timeText(milliseconds: number): string {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+/**
+ * Lets the last move be seen for a moment before the result covers it. Not if the match was over
+ * before the page was opened.
+ */
+export function useLastMove(
+  holdResult: GameClientProps<unknown, unknown>['holdResult'],
+  over: boolean,
+  milliseconds: number,
+) {
+  const [wasOver] = useState(over);
+  const [seen, setSeen] = useState(false);
+  const hold = over && !wasOver && !seen;
+  useEffect(() => {
+    if (!hold) return;
+    holdResult(true);
+    const timer = setTimeout(() => setSeen(true), milliseconds);
+    return () => {
+      clearTimeout(timer);
+      holdResult(false);
+    };
+  }, [hold, holdResult, milliseconds]);
 }
 
 /**

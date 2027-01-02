@@ -78,6 +78,8 @@ async function reveal({ guesser }: Side, word: string) {
 }
 
 test('a full match of four players to a win, with a reload on the way', async ({ openPlayers }) => {
+  // Many guesses, and CI can be several times slower than a laptop.
+  test.slow();
   const pages = await openPlayers(5);
   const [first, second] = await start(pages);
   const watcher = pages[4];

@@ -100,7 +100,7 @@ What building Sea Battle showed (#19):
 | A free-form settings schema gave the hub nothing to build a form from | Settings are lists of choices in the manifest |
 | A third player in the room blocked a game for two | Players can choose to only watch |
 | Screens could not import styles | `game-sdk` declares them |
-| Every screen needs a countdown, and has to show refusals that can come after the turn is over | `TimeLeft` and `useAct` in `@hub/game-sdk/ui` |
+| Every screen needs a countdown, has to show whose turn it is, and refusals that can come after the turn is over | `TimeLeft`, `TurnSign` and `useAct` in `@hub/game-sdk/ui` |
 | A turn that times out leaves no trace, so players lost without a warning | Up to each game: Sea Battle has the number of missed turns in its view. The guide says so |
 | Tests could not tell a missing secret from no secret | The testkit asks for `secrets` in every state, or `null` for a game without any |
 | The contract test of Sea Battle played long matches and was too slow for CI | It aims better now, the time limit is higher, and the testkit README says how |

@@ -78,3 +78,24 @@ export async function pressTab(page: Page): Promise<void> {
 }
 
 export { expect };
+
+/**
+ * Call it during a match. What it returns waits for the result, and tells how many milliseconds
+ * after the end of the match it covered the game.
+ */
+export async function timeToResult(page: Page): Promise<() => Promise<number>> {
+  const time = await page.evaluateHandle(() => {
+    let over = 0;
+    const result = new Promise<number>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (!over && document.querySelector('.board[inert]')) over = performance.now();
+        if (!document.querySelector('.ending')) return;
+        observer.disconnect();
+        resolve(performance.now() - over);
+      });
+      observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    });
+    return { result };
+  });
+  return () => time.evaluate(({ result }) => result);
+}
