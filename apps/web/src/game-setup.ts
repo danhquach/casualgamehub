@@ -17,7 +17,7 @@ export function startProblem(game: GameManifest, players: readonly RoomPlayer[])
     : `${ready} Someone has to choose to watch.`;
 }
 
-/** The chosen settings as text, such as "Time for each shot: 1 minute". */
+/** The chosen settings as text, such as "Time for each turn: 1 minute". */
 export function describeSettings(game: GameManifest, { config }: ChosenGame): string[] {
   return Object.entries(game.settings).map(([key, { label, options }]) => {
     const chosen = options.find((option) => option.value === config[key]);
